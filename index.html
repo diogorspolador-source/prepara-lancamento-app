@@ -1,0 +1,1533 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Prepara · Gestão de Lançamentos</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,300&display=swap');
+
+:root {
+  --black: #080808; --yellow: #F5C800; --yellow-bg: #1a1600;
+  --white: #f0ede8; --gray1: #111; --gray2: #181818; --gray3: #222;
+  --gray4: #2e2e2e; --muted: #666; --muted2: #444;
+  --green: #4caf7d; --green-bg: #071a0f; --blue: #4da6ff;
+  --red: #ff5757; --orange: #ff9f43; --radius: 10px; --sidebar: 230px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body { background: var(--black); color: var(--white); font-family: 'DM Sans', sans-serif; font-size: 14px; display: flex; height: 100vh; overflow: hidden; }
+::-webkit-scrollbar { width: 4px; height: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--gray4); border-radius: 2px; }
+
+/* SYNC INDICATOR */
+.sync-dot {
+  width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+  transition: background 0.3s;
+}
+.sync-dot.ok      { background: var(--green); }
+.sync-dot.syncing { background: var(--yellow); animation: pulse 1s infinite; }
+.sync-dot.error   { background: var(--red); }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+/* SIDEBAR */
+.sidebar { width: var(--sidebar); background: var(--gray1); border-right: 1px solid var(--gray3); display: flex; flex-direction: column; flex-shrink: 0; overflow-y: auto; }
+.logo { padding: 24px 20px 18px; border-bottom: 1px solid var(--gray3); }
+.logo-mark { font-family: 'Syne', sans-serif; font-size: 22px; font-weight: 800; color: var(--yellow); letter-spacing: -1px; }
+.logo-sub { font-size: 10px; letter-spacing: 2.5px; text-transform: uppercase; color: var(--muted); margin-top: 2px; }
+.sync-bar { display: flex; align-items: center; gap: 8px; padding: 10px 20px; border-bottom: 1px solid var(--gray3); font-size: 11px; color: var(--muted); }
+.nav { padding: 12px 10px; flex: 1; }
+.nav-section { font-size: 9px; letter-spacing: 2px; text-transform: uppercase; color: var(--muted2); padding: 12px 10px 6px; }
+.nav-item { display: flex; align-items: center; gap: 9px; padding: 9px 10px; border-radius: 7px; cursor: pointer; color: var(--muted); font-size: 13.5px; font-weight: 500; transition: all 0.12s; margin-bottom: 1px; }
+.nav-item:hover { background: var(--gray3); color: var(--white); }
+.nav-item.active { background: var(--yellow); color: #000; font-weight: 700; }
+.sidebar-footer { padding: 12px 10px; border-top: 1px solid var(--gray3); display: flex; flex-direction: column; gap: 6px; }
+.btn-new { width: 100%; display: flex; align-items: center; justify-content: center; gap: 7px; padding: 10px; background: var(--yellow); color: #000; border: none; border-radius: 8px; font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 700; cursor: pointer; transition: background 0.12s; }
+.btn-new:hover { background: #e6bb00; }
+.btn-new.secondary { background: var(--gray3); color: var(--white); }
+.btn-new.secondary:hover { background: var(--gray4); }
+
+/* MAIN */
+.main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+.topbar { padding: 0 28px; height: 56px; background: var(--gray1); border-bottom: 1px solid var(--gray3); display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; }
+.topbar-title { font-family: 'Syne', sans-serif; font-size: 16px; font-weight: 700; }
+.page { flex: 1; overflow-y: auto; padding: 28px; display: none; }
+.page.active { display: block; }
+
+/* BUTTONS */
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 7px; font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 600; cursor: pointer; border: none; transition: all 0.12s; white-space: nowrap; }
+.btn-primary { background: var(--yellow); color: #000; }
+.btn-primary:hover { background: #e6bb00; }
+.btn-secondary { background: var(--gray3); color: var(--white); border: 1px solid var(--gray4); }
+.btn-secondary:hover { background: var(--gray4); }
+.btn-ghost { background: transparent; color: var(--muted); border: 1px solid var(--gray3); }
+.btn-ghost:hover { background: var(--gray2); color: var(--white); }
+.btn-danger { background: transparent; color: var(--red); border: 1px solid #3a1515; }
+.btn-danger:hover { background: #1a0808; }
+.btn-sm { padding: 5px 10px; font-size: 12px; }
+
+/* LAYOUT */
+.grid-4 { display: grid; grid-template-columns: repeat(4,1fr); gap: 14px; margin-bottom: 28px; }
+.grid-3 { display: grid; grid-template-columns: repeat(3,1fr); gap: 14px; }
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.card { background: var(--gray2); border: 1px solid var(--gray3); border-radius: var(--radius); padding: 20px; }
+.card-sm { padding: 14px 16px; }
+.stat-label { font-size: 10px; text-transform: uppercase; letter-spacing: 1.8px; color: var(--muted); margin-bottom: 8px; }
+.stat-val { font-family: 'Syne', sans-serif; font-size: 34px; font-weight: 800; line-height: 1; }
+.stat-sub { font-size: 12px; color: var(--muted); margin-top: 6px; }
+.stat-accent { color: var(--yellow); }
+
+/* TABLE */
+.table-wrap { background: var(--gray2); border: 1px solid var(--gray3); border-radius: var(--radius); overflow: hidden; }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; padding: 11px 18px; font-size: 10px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--muted); border-bottom: 1px solid var(--gray3); font-weight: 500; }
+td { padding: 13px 18px; border-bottom: 1px solid #161616; vertical-align: middle; }
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: rgba(255,255,255,0.015); }
+.td-name { font-weight: 600; font-size: 14px; }
+.td-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+/* BADGES */
+.badge { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 20px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.b-sergio   { background: #0d1f0d; color: #6fcf6f; border: 1px solid #1a3a1a; }
+.b-metodo   { background: var(--yellow-bg); color: var(--yellow); border: 1px solid #2a2200; }
+.b-banco    { background: #030d1a; color: #6fb3cf; border: 1px solid #0a2236; }
+.b-cert     { background: #180d1f; color: #b36fcf; border: 1px solid #2a1a38; }
+
+/* STATUS */
+.sdot { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 500; }
+.sdot::before { content: ''; width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.s-captacao::before   { background: #6fb3cf; }
+.s-aquecimento::before{ background: var(--orange); }
+.s-evento::before     { background: var(--yellow); }
+.s-vendas::before     { background: var(--green); animation: pulse 1.5s infinite; }
+.s-encerrado::before  { background: var(--muted2); }
+
+/* PROGRESS */
+.prog { height: 3px; background: var(--gray3); border-radius: 2px; overflow: hidden; }
+.prog-fill { height: 100%; background: var(--yellow); border-radius: 2px; transition: width 0.3s; }
+
+/* MODAL */
+.overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.88); z-index: 500; align-items: flex-start; justify-content: center; overflow-y: auto; padding: 32px 16px; }
+.overlay.open { display: flex; }
+.modal { background: var(--gray2); border: 1px solid var(--gray3); border-radius: 14px; width: 100%; padding: 32px; margin: auto; }
+.modal-sm { max-width: 480px; } .modal-md { max-width: 680px; } .modal-lg { max-width: 900px; }
+.modal-head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; }
+.modal-title { font-family: 'Syne', sans-serif; font-size: 20px; font-weight: 800; }
+.modal-sub { color: var(--muted); font-size: 13px; margin-top: 4px; }
+.modal-close { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 20px; padding: 0 4px; }
+.modal-close:hover { color: var(--white); }
+.modal-footer { display: flex; justify-content: flex-end; gap: 10px; margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--gray3); }
+
+/* FORM */
+.fg { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.fg .full { grid-column: 1/-1; }
+.field { display: flex; flex-direction: column; gap: 5px; }
+.field label { font-size: 10px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--muted); font-weight: 500; }
+.field input, .field select, .field textarea { background: var(--black); border: 1px solid var(--gray4); border-radius: 7px; color: var(--white); padding: 9px 12px; font-family: 'DM Sans', sans-serif; font-size: 13.5px; outline: none; transition: border-color 0.12s; width: 100%; }
+.field input:focus, .field select:focus, .field textarea:focus { border-color: var(--yellow); }
+.field select option { background: var(--gray2); }
+.field textarea { resize: vertical; min-height: 72px; }
+.fsec { margin-bottom: 24px; }
+.fsec-title { font-size: 10px; text-transform: uppercase; letter-spacing: 2px; color: var(--yellow); font-weight: 700; margin-bottom: 14px; padding-bottom: 8px; border-bottom: 1px solid var(--yellow-bg); }
+.check-group { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+.check-item { display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+.check-item input[type=checkbox] { width: auto; accent-color: var(--yellow); }
+
+/* TABS */
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--gray3); margin-bottom: 24px; }
+.tab { padding: 10px 16px; font-size: 13px; font-weight: 500; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; transition: all 0.12s; white-space: nowrap; }
+.tab:hover { color: var(--white); }
+.tab.active { color: var(--yellow); border-bottom-color: var(--yellow); font-weight: 600; }
+.tab-panel { display: none; }
+.tab-panel.active { display: block; }
+
+/* TIMELINE */
+.timeline-strip { display: grid; grid-template-columns: repeat(5,1fr); background: var(--gray2); border: 1px solid var(--gray3); border-radius: var(--radius); overflow: hidden; margin-bottom: 24px; }
+.tph { padding: 14px 10px; border-right: 1px solid var(--gray3); text-align: center; }
+.tph:last-child { border-right: none; }
+.tph.current { background: var(--yellow-bg); }
+.tph.done { background: var(--green-bg); }
+.tph-label { font-size: 9px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--muted); margin-bottom: 3px; }
+.tph-name { font-size: 13px; font-weight: 700; }
+.tph-date { font-size: 10px; color: var(--muted); margin-top: 3px; }
+.tph.current .tph-name { color: var(--yellow); }
+.tph.done .tph-name { color: var(--green); }
+
+/* PLAYBOOK */
+.pb-phase { margin-bottom: 20px; }
+.pb-phase-header { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; background: var(--gray2); border: 1px solid var(--gray3); border-radius: var(--radius) var(--radius) 0 0; }
+.pb-phase-title { font-family: 'Syne', sans-serif; font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 10px; }
+.pb-tasks { background: var(--gray2); border: 1px solid var(--gray3); border-top: none; border-radius: 0 0 var(--radius) var(--radius); }
+.pb-task { display: flex; align-items: flex-start; gap: 12px; padding: 12px 16px; border-bottom: 1px solid #161616; transition: background 0.1s; }
+.pb-task:last-child { border-bottom: none; }
+.pb-task:hover { background: rgba(255,255,255,0.015); }
+.pb-task.done { opacity: 0.55; }
+.pb-task.done .pt-name { text-decoration: line-through; }
+.pt-check { width: 18px; height: 18px; border: 1.5px solid var(--gray4); border-radius: 4px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 1px; transition: all 0.12s; }
+.pt-check.checked { background: var(--green); border-color: var(--green); }
+.pt-check.checked::after { content: '✓'; font-size: 11px; color: #000; font-weight: 700; }
+.pt-body { flex: 1; }
+.pt-name { font-size: 13.5px; font-weight: 500; }
+.pt-meta { display: flex; gap: 8px; margin-top: 5px; flex-wrap: wrap; }
+.pt-status { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 20px; font-size: 11px; font-weight: 600; cursor: pointer; }
+.ps-pending { background: #1a1a1a; color: var(--muted); }
+.ps-doing   { background: #1a1200; color: var(--orange); }
+.ps-done    { background: var(--green-bg); color: var(--green); }
+
+/* COPIES */
+.copy-card { background: var(--gray2); border: 1px solid var(--gray3); border-radius: var(--radius); margin-bottom: 10px; overflow: hidden; transition: border-color 0.12s; }
+.copy-card.sent { border-color: #1a3a1a; }
+.copy-head { display: flex; align-items: center; gap: 12px; padding: 12px 16px; cursor: pointer; border-bottom: 1px solid transparent; }
+.copy-card.expanded .copy-head { border-bottom-color: var(--gray3); }
+.copy-check { width: 20px; height: 20px; border: 1.5px solid var(--gray4); border-radius: 5px; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; transition: all 0.12s; }
+.copy-check.sent { background: var(--green); border-color: var(--green); }
+.copy-check.sent::after { content: '✓'; font-size: 12px; color: #000; font-weight: 800; }
+.copy-meta { flex: 1; min-width: 0; }
+.copy-title { font-size: 13.5px; font-weight: 600; }
+.copy-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.copy-expand { color: var(--muted); font-size: 12px; padding: 4px 8px; transition: transform 0.2s; }
+.copy-card.expanded .copy-expand { transform: rotate(180deg); }
+.copy-body { display: none; padding: 16px; background: var(--black); font-size: 13px; line-height: 1.75; color: #ccc; white-space: pre-wrap; }
+.copy-card.expanded .copy-body { display: block; }
+.copy-actions { display: none; justify-content: flex-end; gap: 8px; padding: 10px 16px; background: var(--black); border-top: 1px solid var(--gray3); }
+.copy-card.expanded .copy-actions { display: flex; }
+
+/* TRAFFIC */
+.traffic-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; margin-bottom: 20px; }
+.tmetric { background: var(--gray2); border: 1px solid var(--gray3); border-radius: var(--radius); padding: 16px; text-align: center; }
+.tmetric-val { font-family: 'Syne', sans-serif; font-size: 26px; font-weight: 800; color: var(--yellow); }
+.tmetric-label { font-size: 10px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--muted); margin-top: 4px; }
+.traffic-input-section { background: var(--gray2); border: 1px solid var(--gray3); border-radius: var(--radius); padding: 20px; margin-bottom: 16px; }
+.day-row { display: grid; grid-template-columns: 100px 1fr 1fr 1fr 1fr 30px; gap: 8px; align-items: center; margin-bottom: 8px; }
+.day-row input { background: var(--black); border: 1px solid var(--gray4); border-radius: 6px; color: var(--white); padding: 7px 10px; font-size: 12.5px; font-family: 'DM Sans', sans-serif; outline: none; width: 100%; }
+.day-row input:focus { border-color: var(--yellow); }
+.remove-row { color: var(--muted2); cursor: pointer; font-size: 16px; text-align: center; }
+.remove-row:hover { color: var(--red); }
+.creative-row { display: grid; grid-template-columns: 1fr 100px 100px 100px 30px; gap: 8px; align-items: center; margin-bottom: 8px; }
+.creative-row input { background: var(--black); border: 1px solid var(--gray4); border-radius: 6px; color: var(--white); padding: 7px 10px; font-size: 12.5px; font-family: 'DM Sans', sans-serif; outline: none; width: 100%; }
+
+/* GEN MODAL */
+.gen-step { display: flex; align-items: center; gap: 14px; padding: 12px 16px; background: var(--black); border: 1px solid var(--gray3); border-radius: 8px; margin-bottom: 8px; transition: all 0.2s; }
+.gen-step.active { border-color: var(--yellow); background: var(--yellow-bg); }
+.gen-step.done   { border-color: #1a3a1a; background: var(--green-bg); }
+.gs-icon { font-size: 20px; width: 28px; text-align: center; }
+.gs-info { flex: 1; }
+.gs-name { font-size: 13.5px; font-weight: 600; }
+.gs-detail { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.gs-status { font-size: 12px; font-weight: 600; color: var(--muted2); }
+.gs-status.active { color: var(--yellow); }
+.gs-status.done   { color: var(--green); }
+.spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--gray3); border-top-color: var(--yellow); border-radius: 50%; animation: spin 0.6s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* MAT GRID */
+.mat-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 10px; margin-bottom: 20px; }
+.mat-card { background: var(--gray2); border: 1px solid var(--gray3); border-radius: var(--radius); padding: 16px; cursor: pointer; transition: all 0.12s; }
+.mat-card:hover { border-color: var(--yellow); }
+.mat-card.gen { border-color: #1a3a1a; }
+
+/* EMPTY */
+.empty { text-align: center; padding: 64px 32px; color: var(--muted); }
+.empty-icon { font-size: 42px; margin-bottom: 14px; }
+.empty h3 { font-family: 'Syne', sans-serif; font-size: 18px; color: var(--white); margin-bottom: 6px; }
+
+/* TOAST */
+.toast { position: fixed; bottom: 22px; right: 22px; background: var(--yellow); color: #000; padding: 11px 18px; border-radius: 8px; font-weight: 700; font-size: 13px; z-index: 9999; opacity: 0; transform: translateY(6px); transition: all 0.18s; pointer-events: none; }
+.toast.show { opacity: 1; transform: translateY(0); }
+.toast.error { background: var(--red); color: #fff; }
+
+/* MISC */
+.sec-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+.sec-title { font-family: 'Syne', sans-serif; font-size: 15px; font-weight: 700; }
+.color-opt { width: 36px; height: 36px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; transition: all 0.12s; flex-shrink: 0; }
+.color-opt:hover { transform: scale(1.1); }
+.color-opt.selected { border-color: var(--white); box-shadow: 0 0 0 2px rgba(255,255,255,0.3); }
+
+/* PROFESSOR */
+.prof-avatar { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; border: 2px solid var(--gray3); flex-shrink: 0; }
+.prof-avatar-placeholder { width: 72px; height: 72px; border-radius: 50%; background: var(--gray3); display: flex; align-items: center; justify-content: center; font-size: 28px; flex-shrink: 0; border: 2px solid var(--gray4); }
+.photo-upload-zone { border: 2px dashed var(--gray4); border-radius: var(--radius); padding: 24px; text-align: center; cursor: pointer; transition: all 0.15s; background: var(--black); }
+.photo-upload-zone:hover { border-color: var(--yellow); background: var(--yellow-bg); }
+.photo-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 10px; margin-top: 12px; }
+.photo-thumb { position: relative; aspect-ratio: 1; border-radius: 8px; overflow: hidden; border: 1px solid var(--gray3); }
+.photo-thumb img { width:100%; height:100%; object-fit:cover; }
+.photo-thumb-del { position: absolute; top: 4px; right: 4px; background: rgba(0,0,0,0.7); color: var(--red); border: none; border-radius: 50%; width: 22px; height: 22px; font-size: 12px; cursor: pointer; display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity 0.12s; }
+.photo-thumb:hover .photo-thumb-del { opacity: 1; }
+.photo-thumb.cover-photo { border-color: var(--yellow); }
+.photo-thumb.cover-photo::after { content: 'Perfil'; position: absolute; bottom: 0; left: 0; right: 0; background: rgba(245,200,0,0.85); color: #000; font-size: 10px; font-weight: 700; text-align: center; padding: 2px; }
+.frase-item { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 8px; }
+.frase-item input { flex: 1; }
+.frase-del { background: none; border: none; color: var(--muted2); cursor: pointer; font-size: 16px; padding: 8px 4px; }
+.frase-del:hover { color: var(--red); }
+
+/* LOADING SCREEN */
+#loading-screen { position: fixed; inset: 0; background: var(--black); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 9999; }
+#loading-screen .logo-mark { font-family: 'Syne', sans-serif; font-size: 36px; font-weight: 800; color: var(--yellow); margin-bottom: 12px; }
+#loading-screen .loading-msg { color: var(--muted); font-size: 13px; }
+#loading-screen .loading-bar-wrap { width: 200px; height: 3px; background: var(--gray3); border-radius: 2px; margin-top: 20px; overflow: hidden; }
+#loading-screen .loading-bar { height: 100%; background: var(--yellow); border-radius: 2px; animation: loadbar 1.5s ease-in-out infinite; }
+@keyframes loadbar { 0%{width:0;margin-left:0} 50%{width:60%;margin-left:20%} 100%{width:0;margin-left:100%} }
+</style>
+</head>
+<body>
+
+<!-- LOADING -->
+<div id="loading-screen">
+  <div class="logo-mark">Prepara</div>
+  <div class="loading-msg">Conectando ao banco de dados...</div>
+  <div class="loading-bar-wrap"><div class="loading-bar"></div></div>
+</div>
+
+<!-- SIDEBAR -->
+<aside class="sidebar">
+  <div class="logo">
+    <div class="logo-mark">Prepara</div>
+    <div class="logo-sub">Lançamentos</div>
+  </div>
+  <div class="sync-bar">
+    <div class="sync-dot ok" id="sync-dot"></div>
+    <span id="sync-label">Sincronizado</span>
+  </div>
+  <nav class="nav">
+    <div class="nav-section">Principal</div>
+    <div class="nav-item active" id="nav-dashboard"   onclick="goPage('dashboard')"><span>◻</span> Dashboard</div>
+    <div class="nav-item"        id="nav-launches"    onclick="goPage('launches')"><span>◈</span> Lançamentos</div>
+    <div class="nav-item"        id="nav-brands"      onclick="goPage('brands')"><span>◇</span> Marcas</div>
+    <div class="nav-item"        id="nav-professors"  onclick="goPage('professors')"><span>👤</span> Professores</div>
+  </nav>
+  <div class="sidebar-footer">
+    <button class="btn-new" onclick="openNewModal()">＋ Novo Lançamento</button>
+    <button class="btn-new secondary" onclick="openNewBrandModal()">◇ Nova Marca</button>
+    <button class="btn-new secondary" onclick="openNewProfessorModal()">👤 Novo Professor</button>
+  </div>
+</aside>
+
+<!-- MAIN -->
+<main class="main">
+  <div class="topbar">
+    <div class="topbar-title" id="topbar-title">Dashboard</div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <div style="position:relative" id="novo-dropdown-wrap">
+        <button class="btn btn-primary" onclick="toggleNovoDropdown()">＋ Novo ▾</button>
+        <div id="novo-dropdown" style="display:none;position:absolute;right:0;top:calc(100% + 6px);background:var(--gray2);border:1px solid var(--gray3);border-radius:8px;min-width:180px;overflow:hidden;z-index:200;box-shadow:0 8px 24px rgba(0,0,0,0.5)">
+          <div onclick="toggleNovoDropdown();openNewModal()"          style="padding:11px 16px;font-size:13.5px;cursor:pointer;display:flex;align-items:center;gap:9px" onmouseenter="this.style.background='var(--gray3)'" onmouseleave="this.style.background='transparent'"><span>◈</span> Novo Lançamento</div>
+          <div style="height:1px;background:var(--gray3)"></div>
+          <div onclick="toggleNovoDropdown();openNewBrandModal()"     style="padding:11px 16px;font-size:13.5px;cursor:pointer;display:flex;align-items:center;gap:9px" onmouseenter="this.style.background='var(--gray3)'" onmouseleave="this.style.background='transparent'"><span>◇</span> Nova Marca</div>
+          <div style="height:1px;background:var(--gray3)"></div>
+          <div onclick="toggleNovoDropdown();openNewProfessorModal()" style="padding:11px 16px;font-size:13.5px;cursor:pointer;display:flex;align-items:center;gap:9px" onmouseenter="this.style.background='var(--gray3)'" onmouseleave="this.style.background='transparent'"><span>👤</span> Novo Professor</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="page active" id="page-dashboard"><div class="grid-4" id="dash-stats"></div><div class="sec-head"><div class="sec-title">Lançamentos Recentes</div></div><div id="dash-table"></div></div>
+  <div class="page" id="page-launches"><div class="sec-head"><div class="sec-title">Todos os Lançamentos</div><button class="btn btn-primary" onclick="openNewModal()">＋ Novo</button></div><div id="all-table"></div></div>
+  <div class="page" id="page-brands"><div class="sec-head"><div class="sec-title">Marcas</div></div><div class="grid-2" id="brands-grid"></div></div>
+  <div class="page" id="page-brand-detail"><div id="brand-detail-content"></div></div>
+  <div class="page" id="page-professors"><div class="sec-head"><div class="sec-title">Professores</div><button class="btn btn-primary" onclick="openNewProfessorModal()">＋ Novo Professor</button></div><div id="professors-grid"></div></div>
+  <div class="page" id="page-professor-detail"><div id="professor-detail-content"></div></div>
+  <div class="page" id="page-detail"><div id="detail-content"></div></div>
+</main>
+
+<!-- MODALS (placeholders — populated by JS) -->
+<div class="overlay" id="ov-new"><div class="modal modal-md" id="modal-new-content"></div></div>
+<div class="overlay" id="ov-brand-new"><div class="modal modal-sm" id="modal-brand-content"></div></div>
+<div class="overlay" id="ov-prof-new"><div class="modal modal-sm" id="modal-prof-content"></div></div>
+<div class="overlay" id="ov-gen">
+  <div class="modal modal-sm">
+    <div style="text-align:center;margin-bottom:24px"><div style="font-size:32px;margin-bottom:10px">⚡</div><div class="modal-title">Gerando Materiais</div><div class="modal-sub" id="gen-sub" style="margin-top:6px"></div></div>
+    <div id="gen-steps"></div>
+    <div id="gen-done" style="display:none;text-align:center;margin-top:20px">
+      <div style="font-size:28px;margin-bottom:10px">✅</div>
+      <div style="font-family:'Syne',sans-serif;font-size:17px;font-weight:800;margin-bottom:6px">Pacote Completo!</div>
+      <div style="color:var(--muted);font-size:13px;margin-bottom:18px">Todos os materiais foram gerados.</div>
+      <button class="btn btn-primary" onclick="closeOv('ov-gen');renderDetail(currentLaunchId)">Ver Lançamento →</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════
+// SUPABASE SETUP
+// ═══════════════════════════════════════
+const SUPABASE_URL = 'https://kkqvttfttsvsjvrilkoa.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_glv3s8afK_y6BPEruOKJsw_zPgbE5cA';
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+// ═══════════════════════════════════════
+// IN-MEMORY STATE (synced from Supabase)
+// ═══════════════════════════════════════
+let launches    = [];
+let professors  = [];
+let brandProfiles = {};
+let customMarcas  = {};
+let currentLaunchId = null;
+
+// ═══════════════════════════════════════
+// MARCAS (static + dynamic)
+// ═══════════════════════════════════════
+const MARCAS_BASE = {
+  'prof-sergio':    { label:'Prof. Sérgio',         cls:'b-sergio', color:'#6fcf6f' },
+  'metodo-prepara': { label:'Método Prepara',        cls:'b-metodo', color:'#F5C800' },
+  'prepara-banco':  { label:'Prepara Banco',         cls:'b-banco',  color:'#6fb3cf' },
+  'certificacoes':  { label:'Prepara Certificações', cls:'b-cert',   color:'#b36fcf' },
+};
+let MARCAS = { ...MARCAS_BASE };
+
+const GEN_STEPS = [
+  { key:'lp',     icon:'🌐', name:'Landing Page',         detail:'Página de captação HTML' },
+  { key:'emails', icon:'📧', name:'Sequência de E-mails',  detail:'9 e-mails D-7 ao encerramento' },
+  { key:'wpp',    icon:'💬', name:'Copies WhatsApp',       detail:'Todas as fases + urgência' },
+  { key:'ads',    icon:'📣', name:'Anúncios Meta',         detail:'A/B captação, evento e vendas' },
+  { key:'vendas', icon:'🛒', name:'Página de Vendas',      detail:'HTML com 10 seções' },
+];
+
+// ═══════════════════════════════════════
+// SYNC HELPERS
+// ═══════════════════════════════════════
+function setSyncStatus(status, msg) {
+  const dot = document.getElementById('sync-dot');
+  const lbl = document.getElementById('sync-label');
+  if (!dot) return;
+  dot.className = 'sync-dot ' + status;
+  lbl.textContent = msg;
+}
+
+async function dbGet(key) {
+  const { data } = await sb.from('app_data').select('value').eq('key', key).single();
+  return data?.value ?? null;
+}
+
+async function dbSet(key, value) {
+  setSyncStatus('syncing', 'Salvando...');
+  const { error } = await sb.from('app_data').upsert({ key, value, updated_at: new Date().toISOString() }, { onConflict: 'key' });
+  if (error) { setSyncStatus('error', 'Erro ao salvar'); console.error(error); return false; }
+  setSyncStatus('ok', 'Sincronizado');
+  return true;
+}
+
+async function loadAllData() {
+  try {
+    const [l, p, bp, cm] = await Promise.all([
+      dbGet('launches'), dbGet('professors'), dbGet('brand_profiles'), dbGet('custom_marcas')
+    ]);
+    launches       = l  || [];
+    professors     = p  || [];
+    brandProfiles  = bp || {};
+    customMarcas   = cm || {};
+    // Apply custom brands
+    Object.entries(customMarcas).forEach(([key, m]) => {
+      MARCAS[key] = { label: m.label, cls: 'b-custom-' + key, color: m.color };
+      injectBrandStyle(key, m.color);
+    });
+    // Seed professors if empty
+    if (!professors.length) { professors = getDefaultProfessors(); await dbSet('professors', professors); }
+    setSyncStatus('ok', 'Sincronizado');
+  } catch(e) {
+    setSyncStatus('error', 'Erro de conexão');
+    console.error(e);
+  }
+}
+
+// Real-time subscription
+function subscribeRealtime() {
+  sb.channel('app_data_changes')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'app_data' }, async (payload) => {
+      const { key, value } = payload.new;
+      setSyncStatus('syncing', 'Atualizando...');
+      if (key === 'launches')       { launches = value || []; }
+      if (key === 'professors')     { professors = value || []; }
+      if (key === 'brand_profiles') { brandProfiles = value || {}; }
+      if (key === 'custom_marcas')  {
+        customMarcas = value || {};
+        Object.entries(customMarcas).forEach(([k, m]) => {
+          if (!MARCAS[k]) { MARCAS[k] = { label: m.label, cls: 'b-custom-' + k, color: m.color }; injectBrandStyle(k, m.color); }
+        });
+      }
+      setSyncStatus('ok', 'Sincronizado');
+      // Refresh current visible page
+      refreshCurrentPage();
+    })
+    .subscribe();
+}
+
+function refreshCurrentPage() {
+  const active = document.querySelector('.page.active');
+  if (!active) return;
+  const id = active.id;
+  if (id === 'page-dashboard')  renderDashboard();
+  if (id === 'page-launches')   renderLaunches();
+  if (id === 'page-brands')     renderBrands();
+  if (id === 'page-professors') renderProfessors();
+  if (id === 'page-detail' && currentLaunchId) renderDetail(currentLaunchId);
+}
+
+// ═══════════════════════════════════════
+// UTILS
+// ═══════════════════════════════════════
+function fmtDate(d) {
+  if (!d) return '—';
+  return new Date(d + 'T00:00:00').toLocaleDateString('pt-BR', {day:'2-digit',month:'2-digit',year:'numeric'});
+}
+function addDays(dateStr, days) {
+  const d = new Date(dateStr + 'T00:00:00'); d.setDate(d.getDate() + days); return d.toISOString().split('T')[0];
+}
+function getPhase(l) {
+  const now = new Date(); now.setHours(0,0,0,0);
+  const ev  = new Date(l.eventoData + 'T00:00:00');
+  const start = new Date(ev); start.setDate(start.getDate() - parseInt(l.captacaoDias));
+  const aq  = new Date(ev); aq.setDate(aq.getDate() - 7);
+  const end = new Date(ev); end.setDate(end.getDate() + 7);
+  if (now < start) return 'Captação';
+  if (now < aq)    return 'Captação';
+  if (now < ev)    return 'Aquecimento';
+  if (now.getTime() === ev.getTime()) return 'Evento';
+  if (now <= end)  return 'Vendas';
+  return 'Encerrado';
+}
+function phaseClass(ph) {
+  return {Captação:'s-captacao',Aquecimento:'s-aquecimento',Evento:'s-evento',Vendas:'s-vendas',Encerrado:'s-encerrado'}[ph]||'s-encerrado';
+}
+function toast(msg, type='') {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.className = 'toast show' + (type?' '+type:'');
+  setTimeout(() => t.className = 'toast', 2500);
+}
+function openOv(id)  { document.getElementById(id).classList.add('open'); }
+function closeOv(id) { document.getElementById(id).classList.remove('open'); }
+function openNewModal() { buildNewLaunchModal(); openOv('ov-new'); }
+function openNewBrandModal() { buildNewBrandModal(); openOv('ov-brand-new'); }
+function openNewProfessorModal() { buildNewProfModal(); openOv('ov-prof-new'); }
+function toggleNovoDropdown() {
+  const d = document.getElementById('novo-dropdown');
+  d.style.display = d.style.display==='none'?'block':'none';
+}
+document.addEventListener('click', e => {
+  const w = document.getElementById('novo-dropdown-wrap');
+  if (w && !w.contains(e.target)) document.getElementById('novo-dropdown').style.display='none';
+});
+function injectBrandStyle(key, color) {
+  const r=parseInt(color.slice(1,3),16), g=parseInt(color.slice(3,5),16), b=parseInt(color.slice(5,7),16);
+  const s = document.createElement('style');
+  s.textContent = `.b-custom-${key}{background:rgba(${r},${g},${b},0.12);color:${color};border:1px solid rgba(${r},${g},${b},0.3);}`;
+  document.head.appendChild(s);
+}
+function refreshMarcaSelect() {
+  const sel = document.getElementById('f-marca'); if (!sel) return;
+  const cur = sel.value;
+  while (sel.options.length > 1) sel.remove(1);
+  Object.entries(MARCAS).forEach(([k,m]) => { const o=document.createElement('option'); o.value=k; o.textContent=m.label; sel.appendChild(o); });
+  if (cur) sel.value = cur;
+}
+
+// ═══════════════════════════════════════
+// NAVIGATION
+// ═══════════════════════════════════════
+function goPage(name) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('page-'+name).classList.add('active');
+  document.getElementById('nav-'+name)?.classList.add('active');
+  const titles = {dashboard:'Dashboard',launches:'Lançamentos',brands:'Marcas',professors:'Professores',detail:'','brand-detail':'','professor-detail':''};
+  document.getElementById('topbar-title').textContent = titles[name]||'';
+  if (name==='dashboard')  renderDashboard();
+  if (name==='launches')   renderLaunches();
+  if (name==='brands')     renderBrands();
+  if (name==='professors') renderProfessors();
+}
+
+// ═══════════════════════════════════════
+// DASHBOARD
+// ═══════════════════════════════════════
+function renderDashboard() {
+  const ativos = launches.filter(l=>['Captação','Aquecimento','Evento','Vendas'].includes(getPhase(l)));
+  const mats   = launches.reduce((s,l)=>s+(l.materiais||[]).length,0);
+  const fut    = launches.filter(l=>new Date(l.eventoData)>=new Date()).sort((a,b)=>new Date(a.eventoData)-new Date(b.eventoData));
+  document.getElementById('dash-stats').innerHTML = `
+    <div class="card"><div class="stat-label">Lançamentos</div><div class="stat-val stat-accent">${launches.length}</div><div class="stat-sub">no total</div></div>
+    <div class="card"><div class="stat-label">Em Andamento</div><div class="stat-val">${ativos.length}</div><div class="stat-sub">fase ativa</div></div>
+    <div class="card"><div class="stat-label">Materiais Gerados</div><div class="stat-val">${mats}</div><div class="stat-sub">arquivos</div></div>
+    <div class="card"><div class="stat-label">Próximo Evento</div><div class="stat-val" style="font-size:18px;padding-top:4px">${fut.length?fmtDate(fut[0].eventoData):'—'}</div><div class="stat-sub">${fut.length?fut[0].curso:'nenhum agendado'}</div></div>`;
+  document.getElementById('dash-table').innerHTML = buildTable([...launches].sort((a,b)=>new Date(b.criadoEm)-new Date(a.criadoEm)).slice(0,5));
+}
+function renderLaunches() { document.getElementById('all-table').innerHTML = buildTable(launches); }
+
+function buildTable(list) {
+  if (!list.length) return `<div class="empty"><div class="empty-icon">🚀</div><h3>Nenhum lançamento</h3><p>Clique em "Novo" para começar.</p></div>`;
+  return `<div class="table-wrap"><table><thead><tr><th>Curso</th><th>Marca</th><th>Fase</th><th>Evento</th><th>Materiais</th><th></th></tr></thead><tbody>
+    ${list.map(l=>{
+      const m=MARCAS[l.marca]||{label:l.marca,cls:'b-metodo'};
+      const ph=getPhase(l); const pct=Math.min(100,Math.round(((l.materiais||[]).length/5)*100));
+      return `<tr><td><div class="td-name">${l.curso}</div><div class="td-sub">${l.publico||''}</div></td>
+        <td><span class="badge ${m.cls}">${m.label}</span></td>
+        <td><span class="sdot ${phaseClass(ph)}">${ph}</span></td>
+        <td>${fmtDate(l.eventoData)}</td>
+        <td><div class="prog"><div class="prog-fill" style="width:${pct}%"></div></div><div style="font-size:10px;color:var(--muted);margin-top:3px">${(l.materiais||[]).length}/5</div></td>
+        <td><button class="btn btn-ghost btn-sm" onclick="renderDetail('${l.id}')">Abrir →</button></td></tr>`;
+    }).join('')}
+  </tbody></table></div>`;
+}
+
+// ═══════════════════════════════════════
+// NEW LAUNCH MODAL
+// ═══════════════════════════════════════
+function buildNewLaunchModal() {
+  const marcaOpts = Object.entries(MARCAS).map(([k,m])=>`<option value="${k}">${m.label}</option>`).join('');
+  document.getElementById('modal-new-content').innerHTML = `
+    <div class="modal-head"><div><div class="modal-title">Novo Lançamento</div><div class="modal-sub">Preencha os dados — os materiais são gerados automaticamente pela IA</div></div><button class="modal-close" onclick="closeOv('ov-new')">✕</button></div>
+    <div class="fsec"><div class="fsec-title">Identificação</div><div class="fg">
+      <div class="field full"><label>Marca *</label><select id="f-marca"><option value="">Selecione</option>${marcaOpts}</select></div>
+      <div class="field full"><label>Nome do Curso *</label><input type="text" id="f-curso" placeholder="Ex: Informática do Zero para Concursos"></div>
+      <div class="field full"><label>Público-Alvo *</label><input type="text" id="f-publico" placeholder="Ex: Candidatos a concursos"></div>
+    </div></div>
+    <div class="fsec"><div class="fsec-title">Datas e Evento</div><div class="fg">
+      <div class="field"><label>Captação</label><select id="f-captacao"><option value="14">2 semanas (14 dias)</option><option value="21">3 semanas (21 dias)</option></select></div>
+      <div class="field"><label>Data do Evento *</label><input type="date" id="f-data"></div>
+      <div class="field"><label>Horário</label><input type="time" id="f-hora" value="19:30"></div>
+      <div class="field"><label>Plataforma</label><select id="f-plataforma"><option>YouTube</option><option>Zoom</option><option>Google Meet</option></select></div>
+    </div></div>
+    <div class="fsec"><div class="fsec-title">Preço e Links</div><div class="fg">
+      <div class="field"><label>Preço (R$)</label><input type="text" id="f-preco" placeholder="297,00"></div>
+      <div class="field"><label>Desconto</label><input type="text" id="f-desconto" placeholder="30%"></div>
+      <div class="field"><label>Link WhatsApp</label><input type="text" id="f-wpp" placeholder="https://chat.whatsapp.com/..."></div>
+      <div class="field"><label>Link LP</label><input type="text" id="f-lp" placeholder="deixe vazio para gerar"></div>
+    </div></div>
+    <div class="fsec"><div class="fsec-title">Opções</div><div class="fg">
+      <div class="field"><label>Replay</label><select id="f-replay"><option value="nao">Não</option><option value="24h">24h</option><option value="48h">48h</option></select></div>
+      <div class="field"><label>Base de leads anterior</label><select id="f-base"><option value="sim">Sim</option><option value="nao">Não</option></select></div>
+      <div class="field full"><label>Métricas do último lançamento (opcional)</label><input type="text" id="f-metricas" placeholder="CPL R$3,50 · 45% presença · 3,2% conversão"></div>
+      <div class="field full"><label>Materiais a gerar</label><div class="check-group">
+        <label class="check-item"><input type="checkbox" id="g-lp" checked> Landing Page</label>
+        <label class="check-item"><input type="checkbox" id="g-emails" checked> E-mails</label>
+        <label class="check-item"><input type="checkbox" id="g-wpp" checked> Copies WhatsApp</label>
+        <label class="check-item"><input type="checkbox" id="g-ads" checked> Anúncios Meta</label>
+        <label class="check-item"><input type="checkbox" id="g-vendas"> Página de Vendas</label>
+      </div></div>
+    </div></div>
+    <div class="modal-footer"><button class="btn btn-ghost" onclick="closeOv('ov-new')">Cancelar</button><button class="btn btn-primary" onclick="createLaunch()">Criar e Gerar Materiais →</button></div>`;
+}
+
+async function createLaunch() {
+  const marca=document.getElementById('f-marca').value, curso=document.getElementById('f-curso').value.trim(), data=document.getElementById('f-data').value;
+  if (!marca||!curso||!data) { toast('Preencha: marca, curso e data','error'); return; }
+  const playbook = buildPlaybook(data, parseInt(document.getElementById('f-captacao').value));
+  const l = {
+    id: Date.now().toString(), marca, curso,
+    publico: document.getElementById('f-publico').value.trim(),
+    eventoData: data, eventoHora: document.getElementById('f-hora').value,
+    plataforma: document.getElementById('f-plataforma').value,
+    captacaoDias: document.getElementById('f-captacao').value,
+    preco: document.getElementById('f-preco').value, desconto: document.getElementById('f-desconto').value,
+    wpp: document.getElementById('f-wpp').value, lp: document.getElementById('f-lp').value,
+    replay: document.getElementById('f-replay').value, base: document.getElementById('f-base').value,
+    metricas: document.getElementById('f-metricas').value,
+    gerarLP: document.getElementById('g-lp').checked, gerarEmails: document.getElementById('g-emails').checked,
+    gerarWpp: document.getElementById('g-wpp').checked, gerarAds: document.getElementById('g-ads').checked,
+    gerarVendas: document.getElementById('g-vendas').checked,
+    criadoEm: new Date().toISOString(), materiais: [], copies: [], traffic:{days:[],creatives:[]}, playbook
+  };
+  launches.push(l);
+  await dbSet('launches', launches);
+  closeOv('ov-new');
+  currentLaunchId = l.id;
+  startGeneration(l);
+}
+
+// ═══════════════════════════════════════
+// PLAYBOOK BUILDER (full 7-phase)
+// ═══════════════════════════════════════
+function buildPlaybook(eventoData, captacaoDias) {
+  const phases = [
+    { phase:'Pré-Produção', emoji:'🛠', alert:'⚠️ Nenhum real de tráfego sobe antes desta fase 100% concluída.', tasks:[
+      {name:'Definir posicionamento e promessa central do curso',setor:'Marketing',priority:'alta',days:-21},
+      {name:'Mapear as 3 principais dores do público-alvo',setor:'Marketing',priority:'alta',days:-21},
+      {name:'Definir tema e roteiro da aula ao vivo com o professor',setor:'Marketing',priority:'alta',days:-21},
+      {name:'Escrever todas as copies de WhatsApp das fases',setor:'Marketing',tip:'Usar /lancamento para gerar',priority:'alta',days:-20},
+      {name:'Escrever sequência completa de 9 e-mails',setor:'Marketing',priority:'alta',days:-20},
+      {name:'Configurar e testar sequência de e-mails no disparador',setor:'Marketing',tip:'Testar com e-mail real antes',priority:'alta',days:-19},
+      {name:'Criar landing page de captação',setor:'Marketing',tip:'Usar /lancamento para gerar o HTML base',priority:'alta',days:-19},
+      {name:'Hospedar LP e testar funcionamento completo (formulário, CTA, mobile)',setor:'Marketing',priority:'alta',days:-18},
+      {name:'Criar e agendar conteúdo orgânico das semanas de captação',setor:'Marketing',tip:'Mínimo 3 posts/semana + stories diários',priority:'media',days:-18},
+      {name:'Criar grupo de WhatsApp com nome, foto e descrição alinhados à marca',setor:'Marketing',priority:'alta',days:-18},
+      {name:'Instalar e validar pixel do Meta na landing page',setor:'Tráfego',tip:'Usar Meta Pixel Helper para confirmar',priority:'alta',days:-20},
+      {name:'Configurar evento de conversão na LP (ViewContent + Lead)',setor:'Tráfego',priority:'alta',days:-20},
+      {name:'Instalar e validar pixel na página de vendas',setor:'Tráfego',priority:'alta',days:-20},
+      {name:'Criar criativos Fase 1 — captação LP (A/B: autoridade vs dor)',setor:'Tráfego',tip:'Feed 1:1 + Stories 9:16',priority:'alta',days:-19},
+      {name:'Criar criativos Fase 2 — retargeting LP',setor:'Tráfego',priority:'alta',days:-19},
+      {name:'Criar criativos Fase 3 — carrinho aberto (A/B)',setor:'Tráfego',priority:'alta',days:-19},
+      {name:'Criar criativos Fase 4 — urgência (D+6 e D+7)',setor:'Tráfego',priority:'alta',days:-19},
+      {name:'Configurar audiências personalizadas (visitantes LP 14 dias)',setor:'Tráfego',priority:'alta',days:-18},
+      {name:'Definir budget total e distribuição por fase',setor:'Tráfego',tip:'40% captação / 20% retargeting / 30% venda / 10% urgência',priority:'alta',days:-18},
+      {name:'Subir campanhas em rascunho, prontas para ativar',setor:'Tráfego',priority:'alta',days:-17},
+      {name:'Definir preço, parcelamento e desconto de lançamento',setor:'Comercial',priority:'alta',days:-21},
+      {name:'Criar produto no checkout (Hotmart/Kiwify/Eduzz)',setor:'Comercial',priority:'alta',days:-19},
+      {name:'Testar fluxo completo de compra',setor:'Comercial',tip:'Fazer compra teste com cartão real',priority:'alta',days:-18},
+      {name:'Configurar e testar e-mail de boas-vindas automático',setor:'Comercial',tip:'Mencionar o Estudo por Metas',priority:'alta',days:-18},
+      {name:'Definir script de atendimento para DMs durante o lançamento',setor:'Comercial',tip:'Cobrir: preço, acesso, parcelamento, garantia',priority:'media',days:-17},
+    ]},
+    { phase:'Captação de Leads', emoji:'🎯', tasks:[
+      {name:'Publicar post de lançamento da captação com data e tema',setor:'Marketing',tip:'Primeiro post público — energia alta, CTA para LP',priority:'alta',days:-(captacaoDias)},
+      {name:'Publicar reels de dor relacionado ao tema do curso',setor:'Marketing',tip:'Hook nos primeiros 3s',priority:'alta',days:-(captacaoDias-2)},
+      {name:'Publicar post educativo relacionado ao tema do evento',setor:'Marketing',priority:'media',days:-(captacaoDias-3)},
+      {name:'Publicar stories diários com CTA para LP (mínimo 3/dia)',setor:'Marketing',priority:'media',days:-(captacaoDias)},
+      {name:'Publicar reels de qualificação: "para quem é esse evento"',setor:'Marketing',tip:'Qualificar leads melhora a conversão',priority:'media',days:-14},
+      {name:'Publicar post de autoridade do professor (números, história)',setor:'Marketing',priority:'media',days:-13},
+      {name:'Publicar prova social: "X pessoas já confirmadas"',setor:'Marketing',tip:'Stories com enquete geram urgência orgânica',priority:'media',days:-12},
+      {name:'Enviar e-mail E1 de boas-vindas ao grupo (D-7)',setor:'Marketing',priority:'alta',days:-7},
+      {name:'Ativar campanhas de captação (objetivo: leads / tráfego LP)',setor:'Tráfego',priority:'alta',days:-(captacaoDias)},
+      {name:'Monitorar CPL diariamente — pausar criativos com CPL >2x a meta',setor:'Tráfego',tip:'Não alterar nas primeiras 48h',priority:'alta',days:-(captacaoDias-2)},
+      {name:'Ativar retargeting para visitantes da LP no D-10',setor:'Tráfego',priority:'alta',days:-10},
+      {name:'Escalar budget dos criativos vencedores (+20% a cada 3 dias)',setor:'Tráfego',tip:'Não escalar mais de 30% de uma vez',priority:'media',days:-14},
+      {name:'Registrar métricas diárias: impressões, cliques, CTR, CPL',setor:'Tráfego',priority:'media',days:-(captacaoDias)},
+    ]},
+    { phase:'Aquecimento', emoji:'🔥', tasks:[
+      {name:'D-7: enviar mensagem de ativação do grupo (boas-vindas + o que vem aí)',setor:'Marketing',tip:'Tom: animado, misterioso, sem revelar a oferta',priority:'alta',days:-7},
+      {name:'D-6: enviar dica de valor no grupo',setor:'Marketing',priority:'alta',days:-6},
+      {name:'D-5: enviar dado/estatística que reforça o problema',setor:'Marketing',priority:'alta',days:-5},
+      {name:'D-4: enviar prévia do conteúdo do evento',setor:'Marketing',priority:'alta',days:-4},
+      {name:'D-3: enviar mensagem "faltam 3 dias" + CTA para salvar na agenda',setor:'Marketing',priority:'alta',days:-3},
+      {name:'D-2: enviar mensagem de antecipação + revelar mais um tópico',setor:'Marketing',priority:'alta',days:-2},
+      {name:'D-2: enviar e-mail E2 de lembrete (assunto: "Amanhã, [HORA].")',setor:'Marketing',priority:'alta',days:-2},
+      {name:'D-1 manhã: mensagem "amanhã é o dia" no grupo',setor:'Marketing',priority:'alta',days:-1},
+      {name:'D-1 noite (20h): mensagem com link de acesso + lembrete de horário',setor:'Marketing',priority:'alta',days:-1},
+      {name:'D-1: stories de countdown com sticker de contagem',setor:'Marketing',priority:'media',days:-1},
+    ]},
+    { phase:'Evento ao Vivo', emoji:'🎙', alert:'🎯 O Estudo por Metas deve ser apresentado no evento como metodologia central. É o maior argumento de venda.', tasks:[
+      {name:'D0 manhã (8h): post no feed "hoje é o dia" com horário e link',setor:'Marketing',priority:'alta',days:0},
+      {name:'D0 manhã: mensagem WhatsApp com link + o que não pode perder',setor:'Marketing',priority:'alta',days:0},
+      {name:'1h antes: mensagem WhatsApp com link direto ao vivo',setor:'Marketing',tip:'"Já pode entrar na sala e deixar aberto"',priority:'alta',days:0},
+      {name:'Durante: monitorar e responder perguntas no chat em tempo real',setor:'Marketing',priority:'alta',days:0},
+      {name:'Pós-evento imediato (≤15min): mensagem com agradecimento + oferta',setor:'Marketing',tip:'Esta mensagem deve ser enviada em até 15 minutos',priority:'alta',days:0},
+      {name:'Final do dia: enviar e-mail E3 de abertura do carrinho',setor:'Marketing',priority:'alta',days:0},
+      {name:'Final do dia: post no feed/stories anunciando abertura',setor:'Marketing',priority:'alta',days:0},
+      {name:'Pausar campanhas de captação da LP após o evento',setor:'Tráfego',priority:'alta',days:0},
+      {name:'Ativar campanhas de carrinho aberto imediatamente após o evento',setor:'Tráfego',tip:'Maior intenção de compra é nas primeiras 24h',priority:'alta',days:0},
+      {name:'Monitorar DMs durante e após o evento — responder dúvidas de compra',setor:'Comercial',tip:'Usar script de atendimento preparado',priority:'alta',days:0},
+      {name:'Confirmar que o checkout está funcionando ao abrir',setor:'Comercial',tip:'Fazer compra teste imediatamente',priority:'alta',days:0},
+    ]},
+    { phase:'Janela de Vendas', emoji:'🛒', tasks:[
+      {name:'D+1: mensagem de abertura no grupo — Estudo por Metas em foco',setor:'Marketing',priority:'alta',days:1},
+      {name:'D+1: post no feed e stories de abertura do carrinho',setor:'Marketing',priority:'alta',days:1},
+      {name:'D+2: e-mail E5 de benefícios — "o que o curso entrega de diferente"',setor:'Marketing',priority:'alta',days:2},
+      {name:'D+2: mensagem WhatsApp sobre o Estudo por Metas',setor:'Marketing',priority:'alta',days:2},
+      {name:'D+3: publicar depoimento de aluno aprovado no feed e stories',setor:'Marketing',tip:'Usar banco de depoimentos',priority:'alta',days:3},
+      {name:'D+3: mensagem WhatsApp com case de aluno aprovado + link',setor:'Marketing',priority:'alta',days:3},
+      {name:'D+4: e-mail E6 de quebra de objeções',setor:'Marketing',priority:'alta',days:4},
+      {name:'D+4: mensagem WhatsApp quebrando objeção principal da marca',setor:'Marketing',tip:'1 objeção, resposta com profundidade',priority:'alta',days:4},
+      {name:'D+5: mensagem WhatsApp de reforço — resumo da oferta + prazo',setor:'Marketing',priority:'alta',days:5},
+      {name:'Monitorar ROAS e CPA diariamente — otimizar criativos',setor:'Tráfego',priority:'alta',days:1},
+      {name:'D+3: ativar retargeting de checkout (visitou página de vendas, não comprou)',setor:'Tráfego',priority:'alta',days:3},
+      {name:'Manter budget estável D+1 a D+5 (guardar para dobrar no D+6/7)',setor:'Tráfego',priority:'media',days:1},
+      {name:'Responder 100% das DMs em até 2h (dias úteis)',setor:'Comercial',tip:'DM não respondida = venda perdida',priority:'alta',days:1},
+      {name:'Registrar principais objeções das DMs para copies futuras',setor:'Comercial',priority:'media',days:1},
+      {name:'Comunicar vendas diárias ao time',setor:'Comercial',priority:'media',days:1},
+    ]},
+    { phase:'Urgência e Encerramento', emoji:'🔴', alert:'🔴 NUNCA prorrogar o prazo. Encerrar no horário exato garante credibilidade para os próximos lançamentos.', tasks:[
+      {name:'D+6 (7h30): mensagem WhatsApp "faltam 24 horas" — tom firme',setor:'Marketing',priority:'alta',days:6},
+      {name:'D+6: enviar e-mail E7 de pré-urgência — "24h. Depois fecha."',setor:'Marketing',priority:'alta',days:6},
+      {name:'D+6: stories com countdown sticker para horário exato de encerramento',setor:'Marketing',priority:'alta',days:6},
+      {name:'D+7 (7h30): mensagem WhatsApp "último dia" — resumo completo da oferta',setor:'Marketing',priority:'alta',days:7},
+      {name:'D+7 manhã: e-mail E8 "último dia" com horário exato do fechamento',setor:'Marketing',priority:'alta',days:7},
+      {name:'D+7 manhã: post no feed "últimas horas"',setor:'Marketing',priority:'alta',days:7},
+      {name:'D+7 (~14h): 2ª mensagem WhatsApp — "faltam X horas"',setor:'Marketing',priority:'alta',days:7},
+      {name:'D+7 (1h antes): mensagem WhatsApp "fecha em 1 hora" + link checkout',setor:'Marketing',priority:'alta',days:7},
+      {name:'No horário exato: mensagem de encerramento — "acabou. obrigado."',setor:'Marketing',tip:'Encerra o grupo — manter para próximo lançamento',priority:'alta',days:7},
+      {name:'D+6: ativar criativos de urgência "fecha amanhã"',setor:'Tráfego',priority:'alta',days:6},
+      {name:'D+7: aumentar budget +30% — última chance de retargeting',setor:'Tráfego',priority:'alta',days:7},
+      {name:'No horário de fechamento: pausar TODAS as campanhas',setor:'Tráfego',priority:'alta',days:7},
+      {name:'D+6 e D+7: plantão de atendimento — responder DMs em <30min',setor:'Comercial',tip:'Nesses 2 dias a velocidade de resposta impacta conversão',priority:'alta',days:6},
+      {name:'No fechamento: confirmar que produto foi desativado na plataforma',setor:'Comercial',priority:'alta',days:7},
+      {name:'Registrar número final de vendas e receita total',setor:'Comercial',priority:'alta',days:7},
+    ]},
+    { phase:'Pós-Lançamento', emoji:'📊', tasks:[
+      {name:'D+8: enviar mensagem de reativação para não-compradores',setor:'Marketing',tip:'Tom humano, sem pressão. Avisar da próxima turma.',priority:'alta',days:8},
+      {name:'D+8: enviar e-mail E9 para não-compradores',setor:'Marketing',priority:'alta',days:8},
+      {name:'D+8: arquivar não-compradores em lista separada para próximo lançamento',setor:'Marketing',tip:'Essa lista entra como grupo QUENTE no próximo',priority:'alta',days:8},
+      {name:'D+30: enviar coleta de depoimentos para novos alunos (3 perguntas)',setor:'Marketing',priority:'alta',days:30},
+      {name:'D+30: enviar conteúdo de valor para não-compradores (sem venda)',setor:'Marketing',priority:'media',days:30},
+      {name:'D+60: WhatsApp para não-compradores — "ainda está estudando?"',setor:'Marketing',priority:'media',days:60},
+      {name:'D+90: pré-aquecimento — "vem aí nova turma, quer ser o primeiro?"',setor:'Marketing',priority:'media',days:90},
+      {name:'Registrar métricas finais: CPL médio, total gasto, ROAS, CPA',setor:'Tráfego',priority:'alta',days:8},
+      {name:'Salvar criativos vencedores (maior CTR + menor CPA) em biblioteca',setor:'Tráfego',tip:'Criativos que converteram são o ativo mais valioso',priority:'alta',days:8},
+      {name:'Criar audiências lookalike dos compradores para o próximo lançamento',setor:'Tráfego',priority:'media',days:10},
+      {name:'Confirmar que todos os alunos receberam acesso e e-mail de boas-vindas',setor:'Comercial',priority:'alta',days:8},
+      {name:'Registrar taxa de conversão final: leads → participantes → compradores',setor:'Comercial',priority:'alta',days:8},
+      {name:'Registrar as 5 objeções mais frequentes das DMs',setor:'Comercial',tip:'Essas objeções viram copies de D+4 no próximo',priority:'media',days:8},
+      {name:'Reunião de retrospectiva com o time',setor:'Comercial',priority:'media',days:10},
+    ]},
+  ];
+  return phases.map(ph => ({
+    phase: ph.phase, emoji: ph.emoji, alert: ph.alert||null,
+    tasks: ph.tasks.map((t,i) => ({
+      id: ph.phase.replace(/\s/g,'_')+'_'+i,
+      name: t.name, setor: t.setor, tip: t.tip||null,
+      priority: t.priority||'media', dueDate: addDays(eventoData, t.days), status: 'pending'
+    }))
+  }));
+}
+
+// ═══════════════════════════════════════
+// GENERATION
+// ═══════════════════════════════════════
+async function startGeneration(l) {
+  const steps = GEN_STEPS.filter(s => l['gerar'+s.key.charAt(0).toUpperCase()+s.key.slice(1)]);
+  if (!steps.length) { renderDetail(l.id); return; }
+  document.getElementById('gen-sub').textContent = l.curso;
+  document.getElementById('gen-done').style.display = 'none';
+  document.getElementById('gen-steps').innerHTML = steps.map(s=>`
+    <div class="gen-step" id="gs-${s.key}">
+      <div class="gs-icon">${s.icon}</div>
+      <div class="gs-info"><div class="gs-name">${s.name}</div><div class="gs-detail">${s.detail}</div></div>
+      <div class="gs-status" id="gss-${s.key}">aguardando</div>
+    </div>`).join('');
+  openOv('ov-gen');
+  for (const step of steps) {
+    document.getElementById('gs-'+step.key).classList.add('active');
+    const statEl = document.getElementById('gss-'+step.key);
+    statEl.className='gs-status active'; statEl.innerHTML='<span class="spinner"></span>';
+    const content = await callClaude(step, l);
+    document.getElementById('gs-'+step.key).classList.replace('active','done');
+    statEl.className='gs-status done'; statEl.textContent='✓';
+    const launch = launches.find(x=>x.id===l.id);
+    if (launch) {
+      launch.materiais.push({key:step.key,name:step.name,icon:step.icon,content});
+      if (['wpp','emails','ads'].includes(step.key)) parseCopies(launch, step.key, content);
+      await dbSet('launches', launches);
+    }
+  }
+  document.getElementById('gen-done').style.display = 'block';
+}
+
+async function callClaude(step, l) {
+  const bp = brandProfiles[l.marca] || {};
+  const mc = `${MARCAS[l.marca]?.label}: ${bp.descricao||''} Tom: ${bp.tom||''} Diferencial: ${bp.diferencial||''} Obs: ${bp.obs||''}`;
+  const prof = (bp.professor_id ? professors.find(p=>p.id===bp.professor_id) : null) || professors.find(p=>(p.marcas||[]).includes(l.marca));
+  const profCtx = prof ? `Professor: ${prof.nome}. ${prof.especialidade||''}. Bio: ${prof.bio_curta||''}. Credenciais: ${(prof.credenciais||[]).map(c=>c.label+': '+c.valor).join(', ')}. Tom: ${prof.tom||''}. Frases: ${(prof.frases||[]).slice(0,3).join(' / ')}.` : '';
+  const prompts = {
+    lp:`Crie uma landing page HTML completa para captação de leads. Marca: ${MARCAS[l.marca]?.label} — ${mc}. ${profCtx} Curso: ${l.curso}. Público: ${l.publico}. Evento: ${fmtDate(l.eventoData)} ${l.eventoHora} · ${l.plataforma}. CTA: entrar no grupo WhatsApp. Design escuro, preto e amarelo, responsivo. RETORNE APENAS O HTML.`,
+    emails:`Crie sequência de 9 e-mails. Marca: ${MARCAS[l.marca]?.label}. ${profCtx} Curso: ${l.curso}. Evento: ${fmtDate(l.eventoData)}. Preço: R$${l.preco||'[PREÇO]'} com ${l.desconto||'10%'} desconto. E-mails: D-7(convite), D-5(valor), D-3(lembrete), D-1(urgência), D0(evento), D+1(carrinho), D+3(objeções), D+6(urgência), D+7(último dia). Formato: ## E-mail N — Assunto: [assunto]\n[corpo]\n---`,
+    wpp:`Crie copies de WhatsApp para todas as fases. Marca: ${MARCAS[l.marca]?.label} — ${mc}. ${profCtx} Curso: ${l.curso}. Evento: ${fmtDate(l.eventoData)}. Preço: R$${l.preco||'[PREÇO]'}. Fases: Captação leads frios (D-14 a D-8), leads quentes (D-7 a D-1), Evento (3 mensagens), Abertura D+1, Meio D+3, Urgência D+6, Encerramento D+7 (manhã/tarde/última hora). Formato: ## Fase X — Dia Y\n[mensagem]\n---`,
+    ads:`Crie copies para anúncios Meta com A/B. Marca: ${MARCAS[l.marca]?.label}. ${profCtx} Curso: ${l.curso}. Público: ${l.publico}. Evento: ${fmtDate(l.eventoData)}. 4 fases: 1)Captação topo funil, 2)Remarketing aquecimento, 3)Lembrete D-1, 4)Vendas D+1 a D+5. Formato: ## Fase N — Nome\n### Versão A\nHeadline:...\nTexto:...\nCTA:...\n### Versão B\n...`,
+    vendas:`Crie página de vendas HTML completa. Marca: ${MARCAS[l.marca]?.label} — ${mc}. ${profCtx} Curso: ${l.curso}. Público: ${l.publico}. Preço: R$${l.preco||'[PREÇO]'} com ${l.desconto||'10%'} desconto. Seções: Hero+urgência, Problema, Solução, Módulos, Para quem é, Professor, Depoimentos, Preço+garantia, FAQ, CTA. Design escuro, alta conversão. RETORNE APENAS O HTML.`,
+  };
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method:'POST',
+      headers:{'Content-Type':'application/json','x-api-key':getApiKey(),'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+      body:JSON.stringify({model:'claude-sonnet-4-20250514',max_tokens:1000,system:'Você é especialista em marketing digital e lançamentos para educação e concursos no Brasil.'+(profCtx?'\n\nPERFIL DO PROFESSOR:\n'+profCtx:''),messages:[{role:'user',content:prompts[step.key]}]})
+    });
+    const data = await res.json();
+    return data.content?.[0]?.text||'[Erro ao gerar]';
+  } catch(e) { return '[Erro de conexão]'; }
+}
+
+function getApiKey() { return localStorage.getItem('pp_api_key')||''; }
+
+function parseCopies(l, type, content) {
+  const labels = {wpp:'WhatsApp',emails:'E-mail',ads:'Anúncio Meta'};
+  content.split(/^##\s/m).filter(s=>s.trim()).forEach(s=>{
+    const lines=s.split('\n'); const title=lines[0].trim(); const body=lines.slice(1).join('\n').trim();
+    if(title&&body) l.copies.push({id:type+'_'+Date.now()+'_'+Math.random().toString(36).slice(2,6),type,typeLabel:labels[type]||type,title,body,sent:false});
+  });
+}
+
+// ═══════════════════════════════════════
+// DETAIL
+// ═══════════════════════════════════════
+function renderDetail(id) {
+  currentLaunchId = id;
+  const l = launches.find(x=>x.id===id);
+  if (!l) return;
+  const m = MARCAS[l.marca]||{label:l.marca,cls:'b-metodo'};
+  const ph = getPhase(l);
+  document.getElementById('topbar-title').textContent = l.curso;
+  const ev=l.eventoData, start=addDays(ev,-parseInt(l.captacaoDias)), aq=addDays(ev,-7), end=addDays(ev,7);
+  document.getElementById('detail-content').innerHTML = `
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:8px">
+      <div>
+        <div style="font-family:'Syne',sans-serif;font-size:24px;font-weight:800">${l.curso}</div>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px">
+          <span class="badge ${m.cls}">${m.label}</span>
+          <span class="sdot ${phaseClass(ph)}">${ph}</span>
+          <span style="font-size:12px;color:var(--muted)">📅 ${fmtDate(ev)} ${l.eventoHora} · ${l.plataforma}</span>
+          ${l.publico?`<span style="font-size:12px;color:var(--muted)">👥 ${l.publico}</span>`:''}
+        </div>
+      </div>
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-secondary btn-sm" onclick="startGeneration(launches.find(x=>x.id==='${id}'))">⚡ Regerar</button>
+        <button class="btn btn-ghost btn-sm" onclick="goPage('launches')">← Voltar</button>
+      </div>
+    </div>
+    <div class="timeline-strip" style="margin-top:20px">
+      <div class="tph ${ph==='Captação'?'current':''}"><div class="tph-label">Fase 1</div><div class="tph-name">Captação</div><div class="tph-date">${fmtDate(start)}</div></div>
+      <div class="tph ${ph==='Aquecimento'?'current':''}"><div class="tph-label">Fase 2</div><div class="tph-name">Aquecimento</div><div class="tph-date">${fmtDate(aq)}</div></div>
+      <div class="tph ${ph==='Evento'?'current':''}"><div class="tph-label">Fase 3</div><div class="tph-name">Evento</div><div class="tph-date">${fmtDate(ev)}</div></div>
+      <div class="tph ${ph==='Vendas'?'current':ph==='Encerrado'?'done':''}"><div class="tph-label">Fase 4</div><div class="tph-name">Vendas</div><div class="tph-date">D+1 → D+7</div></div>
+      <div class="tph ${ph==='Encerrado'?'done':''}"><div class="tph-label">Fase 5</div><div class="tph-name">Pós</div><div class="tph-date">${fmtDate(end)}</div></div>
+    </div>
+    <div class="tabs">
+      <div class="tab active" onclick="switchTab('visao')"     id="tab-visao">Visão Geral</div>
+      <div class="tab"        onclick="switchTab('playbook')"  id="tab-playbook">📋 Playbook</div>
+      <div class="tab"        onclick="switchTab('copies')"    id="tab-copies">💬 Copies & Mensagens</div>
+      <div class="tab"        onclick="switchTab('traffic')"   id="tab-traffic">📣 Tráfego</div>
+      <div class="tab"        onclick="switchTab('materiais')" id="tab-materiais">📁 Materiais</div>
+    </div>
+    <div class="tab-panel active" id="tp-visao">${renderTabVisao(l)}</div>
+    <div class="tab-panel"        id="tp-playbook">${renderTabPlaybook(l)}</div>
+    <div class="tab-panel"        id="tp-copies">${renderTabCopies(l)}</div>
+    <div class="tab-panel"        id="tp-traffic">${renderTabTraffic(l)}</div>
+    <div class="tab-panel"        id="tp-materiais">${renderTabMateriais(l)}</div>`;
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.getElementById('page-detail').classList.add('active');
+}
+function switchTab(name) {
+  document.querySelectorAll('.tabs .tab').forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');
+  document.getElementById('tp-'+name).classList.add('active');
+}
+
+function renderTabVisao(l) {
+  const tt=l.playbook?.reduce((s,ph)=>s+ph.tasks.length,0)||0;
+  const dt=l.playbook?.reduce((s,ph)=>s+ph.tasks.filter(t=>t.status==='done').length,0)||0;
+  const sc=(l.copies||[]).filter(c=>c.sent).length;
+  const spend=(l.traffic?.days||[]).reduce((s,d)=>s+parseFloat(d.spend||0),0);
+  const leads=(l.traffic?.days||[]).reduce((s,d)=>s+parseInt(d.leads||0),0);
+  return `<div class="grid-4" style="margin-bottom:20px">
+    <div class="card card-sm"><div class="stat-label">Playbook</div><div class="stat-val" style="font-size:28px">${dt}<span style="font-size:16px;color:var(--muted)">/${tt}</span></div><div style="margin-top:8px"><div class="prog"><div class="prog-fill" style="width:${tt?Math.round(dt/tt*100):0}%"></div></div></div></div>
+    <div class="card card-sm"><div class="stat-label">Copies Enviadas</div><div class="stat-val" style="font-size:28px">${sc}<span style="font-size:16px;color:var(--muted)">/${(l.copies||[]).length}</span></div></div>
+    <div class="card card-sm"><div class="stat-label">Investimento</div><div class="stat-val stat-accent" style="font-size:24px">R$${spend.toLocaleString('pt-BR',{minimumFractionDigits:2})}</div></div>
+    <div class="card card-sm"><div class="stat-label">Leads</div><div class="stat-val" style="font-size:28px">${leads}</div><div class="stat-sub">${leads&&spend?'CPL R$'+(spend/leads).toFixed(2):'—'}</div></div>
+  </div>`;
+}
+
+function renderTabPlaybook(l) {
+  if (!l.playbook?.length) return `<div class="empty"><div class="empty-icon">📋</div><h3>Playbook não gerado</h3></div>`;
+  return l.playbook.map((ph,pi) => {
+    const total=ph.tasks.length, done=ph.tasks.filter(t=>t.status==='done').length, pct=total?Math.round(done/total*100):0;
+    const alertHtml=ph.alert?`<div style="background:rgba(245,197,24,0.06);border:1px solid rgba(245,197,24,0.2);border-radius:6px;padding:12px 16px;margin-bottom:12px;font-size:12.5px;color:#aaa">${ph.alert}</div>`:'';
+    const setores=['Marketing','Tráfego','Comercial'];
+    const setorColors={Marketing:'var(--blue)',Tráfego:'var(--orange)',Comercial:'var(--green)'};
+    const setorBg={Marketing:'rgba(77,166,255,0.1)',Tráfego:'rgba(255,159,67,0.1)',Comercial:'rgba(76,175,125,0.1)'};
+    const setorHtml = setores.map(setor => {
+      const stasks=ph.tasks.filter(t=>t.setor===setor); if(!stasks.length) return '';
+      const rows=stasks.map(t=>{
+        const pc={alta:'color:var(--red)',media:'color:var(--yellow)',baixa:'color:var(--muted)'}[t.priority]||'';
+        const pl={alta:'● Alta',media:'● Média',baixa:'● Baixa'}[t.priority]||'';
+        const sc2={pending:'ps-pending',doing:'ps-doing',done:'ps-done'}[t.status];
+        const sl={pending:'Pendente',doing:'Em andamento',done:'Concluído'}[t.status];
+        return `<div class="pb-task ${t.status==='done'?'done':''}">
+          <div class="pt-check ${t.status==='done'?'checked':''}" onclick="toggleTask('${l.id}','${pi}','${t.id}')"></div>
+          <div class="pt-body">
+            <div class="pt-name">${t.name}</div>
+            <div class="pt-meta">
+              <span style="font-size:11px;color:var(--muted)">📅 ${fmtDate(t.dueDate)}</span>
+              ${t.tip?`<span style="font-size:11px;color:var(--muted);font-style:italic">💡 ${t.tip}</span>`:''}
+              <span class="pt-status ${sc2}" onclick="cycleStatus('${l.id}','${pi}','${t.id}')">${sl}</span>
+            </div>
+          </div>
+          <div style="font-size:10px;flex-shrink:0;${pc}">${pl}</div>
+        </div>`;
+      }).join('');
+      return `<div style="margin-bottom:10px;border:1px solid var(--gray3);border-radius:8px;overflow:hidden">
+        <div style="background:${setorBg[setor]};padding:10px 16px;display:flex;align-items:center;gap:8px;cursor:pointer" onclick="this.nextElementSibling.style.display=this.nextElementSibling.style.display==='none'?'block':'none'">
+          <span style="width:8px;height:8px;border-radius:50%;background:${setorColors[setor]};flex-shrink:0;display:inline-block"></span>
+          <span style="font-size:11px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:${setorColors[setor]}">${setor==='Tráfego'?'Tráfego Pago':setor==='Comercial'?'Comercial / Vendas':'Marketing / Conteúdo'}</span>
+          <span style="font-size:11px;color:var(--muted);margin-left:auto">${stasks.filter(t=>t.status==='done').length}/${stasks.length}</span>
+        </div>
+        <div>${rows}</div>
+      </div>`;
+    }).join('');
+    return `<div class="pb-phase">
+      <div class="pb-phase-header">
+        <div class="pb-phase-title">${ph.emoji} ${ph.phase}</div>
+        <div style="display:flex;align-items:center;gap:12px">
+          <span style="font-size:13px;color:var(--muted)">${done}/${total}</span>
+          <div class="prog" style="width:100px"><div class="prog-fill" style="width:${pct}%"></div></div>
+          <span style="font-size:13px;color:${pct===100?'var(--green)':'var(--yellow)'};font-weight:700">${pct}%</span>
+        </div>
+      </div>
+      <div class="pb-tasks" style="padding:12px">${alertHtml}${setorHtml}</div>
+    </div>`;
+  }).join('');
+}
+
+async function toggleTask(lid, pi, tid) {
+  const l=launches.find(x=>x.id===lid); if(!l) return;
+  const t=l.playbook[pi].tasks.find(x=>x.id===tid);
+  t.status = t.status==='done'?'pending':'done';
+  await dbSet('launches', launches);
+  document.getElementById('tp-playbook').innerHTML = renderTabPlaybook(l);
+  document.getElementById('tp-visao').innerHTML    = renderTabVisao(l);
+}
+async function cycleStatus(lid, pi, tid) {
+  const l=launches.find(x=>x.id===lid); if(!l) return;
+  const t=l.playbook[pi].tasks.find(x=>x.id===tid);
+  const seq=['pending','doing','done']; t.status=seq[(seq.indexOf(t.status)+1)%seq.length];
+  await dbSet('launches', launches);
+  document.getElementById('tp-playbook').innerHTML = renderTabPlaybook(l);
+}
+
+function renderTabCopies(l) {
+  const all=l.copies||[];
+  if(!all.length) return `<div class="empty"><div class="empty-icon">💬</div><h3>Nenhuma copy gerada ainda</h3></div>`;
+  const filterBtns=`<div style="display:flex;gap:8px;margin-bottom:18px;flex-wrap:wrap">
+    <button style="padding:6px 14px;border-radius:20px;font-size:12px;font-weight:600;cursor:pointer;border:1px solid var(--yellow);background:var(--yellow);color:#000" onclick="filterCopies('all','${l.id}',this)">Todos (${all.length})</button>
+    ${['wpp','emails','ads'].map(t=>{const c=all.filter(x=>x.type===t).length;return c?`<button style="padding:6px 14px;border-radius:20px;font-size:12px;font-weight:600;cursor:pointer;border:1px solid var(--gray4);background:transparent;color:var(--muted)" onclick="filterCopies('${t}','${l.id}',this)">${{wpp:'WhatsApp',emails:'E-mail',ads:'Anúncios'}[t]} (${c})</button>`:''}).join('')}
+    <button style="padding:6px 14px;border-radius:20px;font-size:12px;font-weight:600;cursor:pointer;border:1px solid var(--gray4);background:transparent;color:var(--muted)" onclick="filterCopies('unsent','${l.id}',this)">Não enviados (${all.filter(c=>!c.sent).length})</button>
+  </div>`;
+  return filterBtns+`<div id="copies-list-${l.id}">${all.map(c=>buildCopyCard(c,l.id)).join('')}</div>`;
+}
+function buildCopyCard(c,lid) {
+  const clr={wpp:'#6fcf6f',emails:'#6fb3cf',ads:'#b36fcf'}[c.type]||'var(--muted)';
+  return `<div class="copy-card ${c.sent?'sent':''}" id="cc-${c.id}">
+    <div class="copy-head" onclick="expandCopy('${c.id}')">
+      <div class="copy-check ${c.sent?'sent':''}" onclick="event.stopPropagation();toggleCopy('${lid}','${c.id}')"></div>
+      <div class="copy-meta">
+        <div class="copy-title">${c.title}</div>
+        <div class="copy-sub"><span style="color:${clr};font-weight:600;font-size:11px">${c.typeLabel}</span>${c.sent?' · <span style="color:var(--green)">✓ Enviado</span>':''}</div>
+      </div>
+      <div class="copy-expand">▼</div>
+    </div>
+    <div class="copy-body">${c.body}</div>
+    <div class="copy-actions">
+      <button class="btn btn-ghost btn-sm" onclick="navigator.clipboard.writeText(launches.find(x=>x.id==='${lid}')?.copies.find(x=>x.id==='${c.id}')?.body||'');toast('Copiado!')">📋 Copiar</button>
+      <button class="btn ${c.sent?'btn-secondary':'btn-primary'} btn-sm" onclick="toggleCopy('${lid}','${c.id}')">${c.sent?'↩ Não enviado':'✓ Marcar enviado'}</button>
+    </div>
+  </div>`;
+}
+function expandCopy(cid) { document.getElementById('cc-'+cid)?.classList.toggle('expanded'); }
+async function toggleCopy(lid,cid) {
+  const l=launches.find(x=>x.id===lid); if(!l) return;
+  const c=l.copies.find(x=>x.id===cid); c.sent=!c.sent;
+  await dbSet('launches',launches);
+  document.getElementById('tp-copies').innerHTML=renderTabCopies(l);
+  document.getElementById('tp-visao').innerHTML=renderTabVisao(l);
+}
+function filterCopies(type,lid,btn) {
+  document.querySelectorAll('#tp-copies button').forEach(b=>{b.style.background='transparent';b.style.color='var(--muted)';b.style.borderColor='var(--gray4)';});
+  btn.style.background='var(--yellow)'; btn.style.color='#000'; btn.style.borderColor='var(--yellow)';
+  const l=launches.find(x=>x.id===lid);
+  const all=l?.copies||[];
+  const f=type==='all'?all:type==='unsent'?all.filter(c=>!c.sent):all.filter(c=>c.type===type);
+  document.getElementById('copies-list-'+lid).innerHTML=f.map(c=>buildCopyCard(c,lid)).join('');
+}
+
+function renderTabTraffic(l) {
+  const t=l.traffic||{days:[],creatives:[]};
+  const spend=t.days.reduce((s,d)=>s+parseFloat(d.spend||0),0);
+  const leads=t.days.reduce((s,d)=>s+parseInt(d.leads||0),0);
+  const clicks=t.days.reduce((s,d)=>s+parseInt(d.clicks||0),0);
+  const cpl=leads?(spend/leads).toFixed(2):'—'; const cpc=clicks?(spend/clicks).toFixed(2):'—';
+  const sorted=[...t.creatives].sort((a,b)=>parseFloat(b.ctr||0)-parseFloat(a.ctr||0));
+  const maxCtr=Math.max(...sorted.map(c=>parseFloat(c.ctr||0)),0.01);
+  return `<div class="traffic-grid">
+    <div class="tmetric"><div class="tmetric-val">R$${spend.toLocaleString('pt-BR',{minimumFractionDigits:2})}</div><div class="tmetric-label">Investimento Total</div></div>
+    <div class="tmetric"><div class="tmetric-val">${leads}</div><div class="tmetric-label">Leads</div></div>
+    <div class="tmetric"><div class="tmetric-val">R$${cpl}</div><div class="tmetric-label">CPL</div></div>
+    <div class="tmetric"><div class="tmetric-val">R$${cpc}</div><div class="tmetric-label">CPC</div></div>
+  </div>
+  ${sorted.length?`<div class="table-wrap" style="margin-bottom:16px"><table>
+    <thead><tr><th>#</th><th>Criativo</th><th>Impressões</th><th>Cliques</th><th>CTR</th><th>CPL</th></tr></thead>
+    <tbody>${sorted.map((c,i)=>{
+      const pct=Math.round(parseFloat(c.ctr||0)/maxCtr*100);
+      const cls=['rank-1','rank-2','rank-3',''][Math.min(i,3)];
+      return `<tr><td><div style="width:26px;height:26px;border-radius:50%;background:${i===0?'var(--yellow)':i===1?'var(--gray4)':'var(--gray3)'};display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;color:${i===0?'#000':'var(--white)'}">${i+1}</div></td>
+        <td><div style="font-weight:600">${c.name||''}</div><div style="height:4px;background:var(--gray3);border-radius:2px;margin-top:4px;width:120px;overflow:hidden"><div style="height:100%;width:${pct}%;background:${i===0?'var(--yellow)':'var(--orange)'};border-radius:2px"></div></div></td>
+        <td>${parseInt(c.impressions||0).toLocaleString('pt-BR')}</td><td>${parseInt(c.clicks||0).toLocaleString('pt-BR')}</td>
+        <td style="color:${i===0?'var(--yellow)':'inherit'}">${parseFloat(c.ctr||0).toFixed(2)}%</td>
+        <td>R$${c.spend&&c.leads?(parseFloat(c.spend)/parseInt(c.leads)).toFixed(2):'—'}</td></tr>`;
+    }).join('')}</tbody></table></div>`:''}
+  <div class="traffic-input-section">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px"><div style="font-family:'Syne',sans-serif;font-size:13px;font-weight:700">📅 Dados por Dia</div><button class="btn btn-secondary btn-sm" onclick="addTrafficDay('${l.id}')">+ Adicionar dia</button></div>
+    <div style="display:grid;grid-template-columns:100px 1fr 1fr 1fr 1fr 30px;gap:8px;margin-bottom:6px">${['Data','Investido (R$)','Leads','Cliques','Impressões',''].map(h=>`<span style="font-size:10px;text-transform:uppercase;letter-spacing:1.2px;color:var(--muted)">${h}</span>`).join('')}</div>
+    <div id="day-rows-${l.id}">${t.days.map((d,i)=>`<div class="day-row">
+      <input type="date" value="${d.date||''}" onchange="updateTDay('${l.id}',${i},'date',this.value)">
+      <input type="number" placeholder="0" value="${d.spend||''}" onchange="updateTDay('${l.id}',${i},'spend',this.value)">
+      <input type="number" placeholder="0" value="${d.leads||''}" onchange="updateTDay('${l.id}',${i},'leads',this.value)">
+      <input type="number" placeholder="0" value="${d.clicks||''}" onchange="updateTDay('${l.id}',${i},'clicks',this.value)">
+      <input type="number" placeholder="0" value="${d.impressions||''}" onchange="updateTDay('${l.id}',${i},'impressions',this.value)">
+      <div class="remove-row" onclick="removeTDay('${l.id}',${i})">✕</div>
+    </div>`).join('')}</div>
+  </div>
+  <div class="traffic-input-section">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px"><div style="font-family:'Syne',sans-serif;font-size:13px;font-weight:700">🎨 Ranking de Criativos</div><button class="btn btn-secondary btn-sm" onclick="addCreative('${l.id}')">+ Adicionar criativo</button></div>
+    <div style="display:grid;grid-template-columns:1fr 100px 100px 100px 30px;gap:8px;margin-bottom:6px">${['Nome','Impressões','Cliques','CTR %',''].map(h=>`<span style="font-size:10px;text-transform:uppercase;letter-spacing:1.2px;color:var(--muted)">${h}</span>`).join('')}</div>
+    <div id="creative-rows-${l.id}">${t.creatives.map((c,i)=>`<div class="creative-row">
+      <input type="text" placeholder="Nome" value="${c.name||''}" onchange="updateCreative('${l.id}',${i},'name',this.value)">
+      <input type="number" placeholder="0" value="${c.impressions||''}" onchange="updateCreative('${l.id}',${i},'impressions',this.value)">
+      <input type="number" placeholder="0" value="${c.clicks||''}" onchange="updateCreative('${l.id}',${i},'clicks',this.value)" oninput="calcCTR('${l.id}',${i})">
+      <input type="number" step="0.01" placeholder="0.00" value="${c.ctr||''}" id="ctr-${l.id}-${i}" onchange="updateCreative('${l.id}',${i},'ctr',this.value)">
+      <div class="remove-row" onclick="removeCreative('${l.id}',${i})">✕</div>
+    </div>`).join('')}</div>
+  </div>`;
+}
+async function addTrafficDay(lid) { const l=launches.find(x=>x.id===lid); l.traffic.days.push({date:'',spend:'',leads:'',clicks:'',impressions:''}); await dbSet('launches',launches); document.getElementById('tp-traffic').innerHTML=renderTabTraffic(l); }
+async function removeTDay(lid,i) { const l=launches.find(x=>x.id===lid); l.traffic.days.splice(i,1); await dbSet('launches',launches); document.getElementById('tp-traffic').innerHTML=renderTabTraffic(l); }
+async function updateTDay(lid,i,f,v) { const l=launches.find(x=>x.id===lid); l.traffic.days[i][f]=v; await dbSet('launches',launches); document.getElementById('tp-visao').innerHTML=renderTabVisao(l); }
+async function addCreative(lid) { const l=launches.find(x=>x.id===lid); l.traffic.creatives.push({name:'',impressions:'',clicks:'',ctr:'',spend:'',leads:''}); await dbSet('launches',launches); document.getElementById('tp-traffic').innerHTML=renderTabTraffic(l); }
+async function removeCreative(lid,i) { const l=launches.find(x=>x.id===lid); l.traffic.creatives.splice(i,1); await dbSet('launches',launches); document.getElementById('tp-traffic').innerHTML=renderTabTraffic(l); }
+async function updateCreative(lid,i,f,v) { const l=launches.find(x=>x.id===lid); l.traffic.creatives[i][f]=v; await dbSet('launches',launches); }
+function calcCTR(lid,i) { const l=launches.find(x=>x.id===lid); const c=l.traffic.creatives[i]; if(c.clicks&&c.impressions){c.ctr=((parseInt(c.clicks)/parseInt(c.impressions))*100).toFixed(2);const el=document.getElementById(`ctr-${lid}-${i}`);if(el)el.value=c.ctr;} }
+
+function renderTabMateriais(l) {
+  if (!(l.materiais||[]).length) return `<div class="empty"><div class="empty-icon">📁</div><h3>Nenhum material gerado</h3></div>`;
+  return `<div class="mat-grid">${l.materiais.map(m=>`<div class="mat-card gen" onclick="openMaterial('${l.id}','${m.key}')"><div style="font-size:22px;margin-bottom:8px">${m.icon}</div><div style="font-size:13px;font-weight:600;margin-bottom:3px">${m.name}</div><div style="font-size:11px;color:var(--green)">✓ Gerado · clique para abrir</div></div>`).join('')}</div>`;
+}
+function openMaterial(lid,key) {
+  const l=launches.find(x=>x.id===lid); const m=l?.materiais.find(x=>x.key===key); if(!m) return;
+  const w=window.open('','_blank');
+  if(key==='lp'||key==='vendas') { w.document.write(m.content); }
+  else { w.document.write(`<html><head><meta charset="UTF-8"><style>body{background:#080808;color:#f0ede8;font-family:'DM Sans',sans-serif;padding:40px;max-width:820px;margin:0 auto;line-height:1.8}h1,h2,h3{font-family:'Syne',sans-serif;color:#F5C800}hr{border-color:#222;margin:20px 0}pre{white-space:pre-wrap;font-family:inherit}</style></head><body><pre>${m.content}</pre></body></html>`); }
+}
+
+// ═══════════════════════════════════════
+// BRANDS
+// ═══════════════════════════════════════
+function renderBrands() {
+  document.getElementById('brands-grid').innerHTML = Object.entries(MARCAS).map(([k,m]) => {
+    const count=launches.filter(l=>l.marca===k).length;
+    const active=launches.filter(l=>l.marca===k&&['Captação','Aquecimento','Evento','Vendas'].includes(getPhase(l))).length;
+    const p=brandProfiles[k]||{};
+    const prof=professors.find(x=>x.id===p.professor_id);
+    const spend=launches.filter(l=>l.marca===k).reduce((s,l)=>(l.traffic?.days||[]).reduce((a,d)=>a+parseFloat(d.spend||0),s),0);
+    const leads=launches.filter(l=>l.marca===k).reduce((s,l)=>(l.traffic?.days||[]).reduce((a,d)=>a+parseInt(d.leads||0),s),0);
+    const cpl=leads?(spend/leads).toFixed(2):null;
+    return `<div class="card" style="cursor:pointer;transition:border-color 0.15s" onmouseenter="this.style.borderColor='${m.color}'" onmouseleave="this.style.borderColor='var(--gray3)'" onclick="openBrandDetail('${k}')">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:14px">
+        <span class="badge ${m.cls}">${m.label}</span>
+        <button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();openBrandDetail('${k}')">Editar →</button>
+      </div>
+      <div style="font-size:13px;color:var(--muted);line-height:1.6;margin-bottom:14px">${(p.descricao||'').slice(0,90)||'—'}${(p.descricao||'').length>90?'…':''}</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:12px">
+        <div style="background:var(--black);border:1px solid var(--gray3);border-radius:8px;padding:10px;text-align:center"><div style="font-family:'Syne',sans-serif;font-size:22px;font-weight:800;color:${m.color}">${count}</div><div style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-top:2px">Lançamentos</div></div>
+        <div style="background:var(--black);border:1px solid var(--gray3);border-radius:8px;padding:10px;text-align:center"><div style="font-family:'Syne',sans-serif;font-size:22px;font-weight:800;color:${active>0?'var(--green)':'var(--muted)'}">${active}</div><div style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-top:2px">Ativos</div></div>
+        <div style="background:var(--black);border:1px solid var(--gray3);border-radius:8px;padding:10px;text-align:center"><div style="font-family:'Syne',sans-serif;font-size:22px;font-weight:800;color:var(--yellow)">${(p.depoimentos||[]).length}</div><div style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-top:2px">Depoimentos</div></div>
+      </div>
+      <div style="font-size:11px;color:var(--muted);display:flex;gap:12px;flex-wrap:wrap">
+        ${prof?`<span style="color:var(--yellow)">👤 ${prof.nome}</span>`:(p.persona?`<span>🎙 ${p.persona}</span>`:'')}
+        ${cpl?`<span>CPL médio: R$${cpl}</span>`:''}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function openBrandDetail(key) {
+  window._currentBrandKey = key;
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+  document.getElementById('nav-brands')?.classList.add('active');
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.getElementById('page-brand-detail').classList.add('active');
+  document.getElementById('topbar-title').textContent = MARCAS[key]?.label||'';
+  renderBrandDetail(key);
+}
+function renderBrandDetail(key) {
+  const m=MARCAS[key]; const p=brandProfiles[key]||{};
+  const mL=[...launches].filter(l=>l.marca===key).sort((a,b)=>new Date(b.criadoEm)-new Date(a.criadoEm));
+  const spend=mL.reduce((s,l)=>(l.traffic?.days||[]).reduce((a,d)=>a+parseFloat(d.spend||0),s),0);
+  const leads2=mL.reduce((s,l)=>(l.traffic?.days||[]).reduce((a,d)=>a+parseInt(d.leads||0),s),0);
+  document.getElementById('brand-detail-content').innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:24px">
+      <div><span class="badge ${m.cls}" style="margin-bottom:8px;display:inline-block">${m.label}</span><div style="font-family:'Syne',sans-serif;font-size:24px;font-weight:800">${p.persona||m.label}</div></div>
+      <div style="display:flex;gap:8px"><button class="btn btn-primary btn-sm" onclick="openNewModal()">＋ Novo Lançamento</button><button class="btn btn-ghost btn-sm" onclick="goPage('brands')">← Marcas</button></div>
+    </div>
+    <div class="grid-4" style="margin-bottom:24px">
+      <div class="card card-sm"><div class="stat-label">Lançamentos</div><div class="stat-val" style="font-size:28px;color:${m.color}">${mL.length}</div></div>
+      <div class="card card-sm"><div class="stat-label">Ativos</div><div class="stat-val" style="font-size:28px">${mL.filter(l=>['Captação','Aquecimento','Evento','Vendas'].includes(getPhase(l))).length}</div></div>
+      <div class="card card-sm"><div class="stat-label">CPL Médio</div><div class="stat-val stat-accent" style="font-size:28px">R$${leads2?(spend/leads2).toFixed(2):'—'}</div></div>
+      <div class="card card-sm"><div class="stat-label">Depoimentos</div><div class="stat-val" style="font-size:28px">${(p.depoimentos||[]).length}</div></div>
+    </div>
+    <div class="tabs">
+      <div class="tab active" onclick="switchBrandTab('perfil','${key}')"   id="btab-perfil">Perfil</div>
+      <div class="tab"        onclick="switchBrandTab('historico','${key}')" id="btab-historico">Histórico</div>
+      <div class="tab"        onclick="switchBrandTab('metricas','${key}')"  id="btab-metricas">Métricas</div>
+      <div class="tab"        onclick="switchBrandTab('deps','${key}')"      id="btab-deps">Depoimentos (${(p.depoimentos||[]).length})</div>
+    </div>
+    <div class="tab-panel active" id="btp-perfil">${renderBrandPerfil(key,p)}</div>
+    <div class="tab-panel"        id="btp-historico">${mL.length?buildTable(mL):'<div class="empty"><div class="empty-icon">📋</div><h3>Nenhum lançamento</h3></div>'}</div>
+    <div class="tab-panel"        id="btp-metricas">${renderBrandMetricas(key,mL)}</div>
+    <div class="tab-panel"        id="btp-deps">${renderBrandDeps(key,p)}</div>`;
+}
+function switchBrandTab(name,key) {
+  document.querySelectorAll('.tabs .tab').forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+  document.getElementById('btab-'+name).classList.add('active');
+  document.getElementById('btp-'+name).classList.add('active');
+  if(name==='perfil'){const p=brandProfiles[key]||{};document.getElementById('btp-perfil').innerHTML=renderBrandPerfil(key,p);}
+}
+function renderBrandPerfil(key,p) {
+  const profs2=professors; const isMp=!!p.professor_id;
+  const profOpts=profs2.map(pr=>`<option value="${pr.id}" ${p.professor_id===pr.id?'selected':''}>${pr.nome}</option>`).join('');
+  const profLinked=isMp?(() => {
+    const pr=profs2.find(x=>x.id===p.professor_id); if(!pr) return '';
+    const cov=pr.fotos?.find(f=>f.isCover)||pr.fotos?.[0];
+    return `<div style="background:var(--yellow-bg);border:1px solid #2a2200;border-radius:8px;padding:14px 16px;display:flex;align-items:center;gap:14px;margin-bottom:16px">
+      ${cov?`<img src="${cov.base64}" style="width:48px;height:48px;border-radius:50%;object-fit:cover;flex-shrink:0;border:2px solid var(--yellow)">`:'<div style="width:48px;height:48px;border-radius:50%;background:var(--gray3);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0">👤</div>'}
+      <div><div style="font-weight:700;font-size:14px">${pr.nome}</div><div style="font-size:12px;color:var(--muted)">${pr.especialidade||''}</div><div style="font-size:11px;color:var(--yellow);margin-top:4px">Bio, fotos, tom e credenciais puxados automaticamente</div></div>
+      <button class="btn btn-ghost btn-sm" style="margin-left:auto" onclick="openProfessorDetail('${pr.id}')">Editar perfil →</button>
+    </div>`;
+  })():'';
+  const fields=[...(!isMp?[{id:'persona',label:'Persona / Professor',ph:'Ex: Prof. Sérgio'}]:[]),{id:'descricao',label:'Descrição da Marca',ph:'O que é essa marca...',big:true},...(!isMp?[{id:'tom',label:'Tom de Comunicação',ph:'Ex: Didático, técnico...',big:true}]:[]),{id:'canais',label:'Canais Principais',ph:'Ex: Instagram, YouTube...'},{id:'diferencial',label:'Diferencial Central',ph:'Ex: Estudo por Metas...'},{id:'obs',label:'Observações',ph:'Notas para o time...',big:true}];
+  return `<div class="card">
+    <div style="font-family:'Syne',sans-serif;font-size:13px;font-weight:700;margin-bottom:16px;color:var(--yellow)">IDENTIDADE</div>
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:var(--black);border:1px solid var(--gray3);border-radius:8px;margin-bottom:14px">
+      <div><div style="font-size:13.5px;font-weight:600">Marca Pessoal</div><div style="font-size:12px;color:var(--muted);margin-top:2px">Esta marca é a marca de um professor específico</div></div>
+      <div style="position:relative;width:40px;height:22px;cursor:pointer" onclick="toggleMarcaPessoal('${key}')">
+        <div style="position:absolute;inset:0;background:${isMp?'var(--yellow)':'var(--gray3)'};border-radius:11px"></div>
+        <div style="position:absolute;top:3px;left:${isMp?'21px':'3px'};width:16px;height:16px;background:#fff;border-radius:50%;transition:left 0.2s"></div>
+      </div>
+    </div>
+    ${isMp?`<div class="field full" style="margin-bottom:14px"><label>Professor vinculado</label>${profs2.length?`<select id="bf-professor_id" onchange="saveBrandProfessor('${key}',this.value)"><option value="">Selecione</option>${profOpts}</select>`:'<div style="color:var(--muted);font-size:13px">Nenhum professor. <button class="btn btn-ghost btn-sm" onclick="openNewProfessorModal()">Criar →</button></div>'}</div>${profLinked}`:''}
+    <div class="fg" style="gap:14px">${fields.map(f=>`<div class="field ${f.big?'full':''}"><label>${f.label}</label>${f.big?`<textarea id="bf-${f.id}" placeholder="${f.ph}" rows="3">${p[f.id]||''}</textarea>`:`<input type="text" id="bf-${f.id}" placeholder="${f.ph}" value="${(p[f.id]||'').replace(/"/g,'&quot;')}">`}</div>`).join('')}</div>
+    <div style="display:flex;justify-content:flex-end;margin-top:16px;padding-top:14px;border-top:1px solid var(--gray3)"><button class="btn btn-primary" onclick="saveBrandPerfil('${key}')">Salvar</button></div>
+  </div>`;
+}
+async function toggleMarcaPessoal(key) {
+  if(!brandProfiles[key]) brandProfiles[key]={};
+  if(brandProfiles[key].professor_id) delete brandProfiles[key].professor_id;
+  else brandProfiles[key].professor_id='';
+  await dbSet('brand_profiles',brandProfiles);
+  document.getElementById('btp-perfil').innerHTML=renderBrandPerfil(key,brandProfiles[key]||{});
+}
+async function saveBrandProfessor(key,profId) {
+  if(!brandProfiles[key]) brandProfiles[key]={};
+  brandProfiles[key].professor_id=profId;
+  await dbSet('brand_profiles',brandProfiles);
+  document.getElementById('btp-perfil').innerHTML=renderBrandPerfil(key,brandProfiles[key]);
+  toast('Professor vinculado!');
+}
+async function saveBrandPerfil(key) {
+  if(!brandProfiles[key]) brandProfiles[key]={};
+  ['persona','descricao','tom','canais','diferencial','obs'].forEach(f=>{const el=document.getElementById('bf-'+f);if(el)brandProfiles[key][f]=el.value;});
+  await dbSet('brand_profiles',brandProfiles);
+  toast('Perfil salvo!');
+  renderBrands();
+}
+function renderBrandMetricas(key,mL) {
+  if(!mL.length) return `<div class="empty"><div class="empty-icon">📊</div><h3>Sem dados ainda</h3></div>`;
+  const ts=mL.reduce((s,l)=>(l.traffic?.days||[]).reduce((a,d)=>a+parseFloat(d.spend||0),s),0);
+  const tl=mL.reduce((s,l)=>(l.traffic?.days||[]).reduce((a,d)=>a+parseInt(d.leads||0),s),0);
+  return `<div class="grid-3" style="margin-bottom:16px">
+    <div class="card card-sm" style="text-align:center"><div class="stat-label">Total Investido</div><div class="stat-val stat-accent" style="font-size:24px">R$${ts.toLocaleString('pt-BR',{minimumFractionDigits:2})}</div></div>
+    <div class="card card-sm" style="text-align:center"><div class="stat-label">Total Leads</div><div class="stat-val" style="font-size:24px">${tl}</div></div>
+    <div class="card card-sm" style="text-align:center"><div class="stat-label">CPL Médio</div><div class="stat-val stat-accent" style="font-size:24px">${tl?'R$'+(ts/tl).toFixed(2):'—'}</div></div>
+  </div>${buildTable(mL)}`;
+}
+function renderBrandDeps(key,p) {
+  const deps=p.depoimentos||[];
+  return `<div class="card" style="margin-bottom:14px">
+    <div class="fsec-title">Novo Depoimento</div>
+    <div class="fg"><div class="field full"><label>Depoimento</label><textarea id="dep-t-${key}" rows="3" placeholder="O que o aluno disse..."></textarea></div>
+    <div class="field"><label>Nome</label><input type="text" id="dep-n-${key}" placeholder="João Silva"></div>
+    <div class="field"><label>Concurso</label><input type="text" id="dep-c-${key}" placeholder="Ex: INSS, CPA-20..."></div></div>
+    <div style="display:flex;justify-content:flex-end;margin-top:12px"><button class="btn btn-primary btn-sm" onclick="addDep('${key}')">＋ Adicionar</button></div>
+  </div>
+  <div class="grid-2">${deps.map((d,i)=>`<div class="card card-sm">
+    <div style="font-size:22px;color:var(--yellow);margin-bottom:8px">"</div>
+    <div style="font-size:13.5px;line-height:1.7;margin-bottom:12px">${d.texto}</div>
+    <div style="display:flex;align-items:center;justify-content:space-between"><div><div style="font-size:13px;font-weight:600">${d.nome}</div><div style="font-size:11px;color:var(--muted)">${d.concurso||''} · ${d.data||''}</div></div><button class="btn btn-danger btn-sm" onclick="removeDep('${key}',${i})">✕</button></div>
+  </div>`).join('')||'<div class="empty" style="grid-column:1/-1"><div class="empty-icon">💬</div><h3>Nenhum depoimento</h3></div>'}</div>`;
+}
+async function addDep(key) {
+  const t=document.getElementById('dep-t-'+key)?.value.trim(), n=document.getElementById('dep-n-'+key)?.value.trim(), c=document.getElementById('dep-c-'+key)?.value.trim();
+  if(!t||!n){toast('Preencha o depoimento e o nome','error');return;}
+  if(!brandProfiles[key]) brandProfiles[key]={};
+  if(!brandProfiles[key].depoimentos) brandProfiles[key].depoimentos=[];
+  brandProfiles[key].depoimentos.push({texto:t,nome:n,concurso:c,data:new Date().toLocaleDateString('pt-BR')});
+  await dbSet('brand_profiles',brandProfiles);
+  toast('Depoimento adicionado!');
+  document.getElementById('btp-deps').innerHTML=renderBrandDeps(key,brandProfiles[key]);
+}
+async function removeDep(key,i) {
+  if(!confirm('Remover?')) return;
+  brandProfiles[key].depoimentos.splice(i,1);
+  await dbSet('brand_profiles',brandProfiles);
+  document.getElementById('btp-deps').innerHTML=renderBrandDeps(key,brandProfiles[key]);
+  toast('Removido');
+}
+
+// ═══════════════════════════════════════
+// NEW BRAND MODAL
+// ═══════════════════════════════════════
+function buildNewBrandModal() {
+  document.getElementById('modal-brand-content').innerHTML = `
+    <div class="modal-head"><div><div class="modal-title">Nova Marca</div></div><button class="modal-close" onclick="closeOv('ov-brand-new')">✕</button></div>
+    <div class="fsec"><div class="fsec-title">Identificação</div>
+      <div style="display:flex;flex-direction:column;gap:14px">
+        <div class="field"><label>Nome *</label><input type="text" id="nb-label" placeholder="Ex: Prepara Medicina"></div>
+        <div class="field"><label>Cor</label><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">
+          ${['#F5C800','#6fcf6f','#6fb3cf','#b36fcf','#ff9f43','#ff5757','#4da6ff'].map(c=>`<div class="color-opt" data-color="${c}" style="background:${c}" onclick="selColor('${c}',this)"></div>`).join('')}
+          <input type="color" id="nb-color-custom" value="#F5C800" style="width:36px;height:36px;border:none;border-radius:50%;cursor:pointer;background:transparent;padding:0" onchange="selColor(this.value,null)">
+          <input type="hidden" id="nb-color" value="#F5C800">
+        </div></div>
+        <div class="field"><label>Persona / Professor</label><input type="text" id="nb-persona" placeholder="Ex: Prof. Ana"></div>
+        <div class="field"><label>Descrição rápida</label><textarea id="nb-descricao" rows="2"></textarea></div>
+        <div class="field"><label>Tom</label><input type="text" id="nb-tom" placeholder="Ex: Técnico, acolhedor..."></div>
+      </div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-ghost" onclick="closeOv('ov-brand-new')">Cancelar</button><button class="btn btn-primary" onclick="createBrand()">Criar Marca →</button></div>`;
+  document.querySelector('.color-opt[data-color="#F5C800"]')?.classList.add('selected');
+}
+function selColor(c,el) { document.getElementById('nb-color').value=c; document.querySelectorAll('.color-opt').forEach(o=>o.classList.remove('selected')); if(el)el.classList.add('selected'); }
+async function createBrand() {
+  const label=document.getElementById('nb-label').value.trim(); if(!label){toast('Informe o nome','error');return;}
+  const key=label.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,'-').replace(/[^a-z0-9-]/g,'');
+  if(MARCAS[key]){toast('Já existe','error');return;}
+  const color=document.getElementById('nb-color').value||'#F5C800';
+  MARCAS[key]={label,cls:'b-custom-'+key,color}; injectBrandStyle(key,color);
+  if(!brandProfiles[key]) brandProfiles[key]={};
+  brandProfiles[key].persona=document.getElementById('nb-persona').value.trim();
+  brandProfiles[key].descricao=document.getElementById('nb-descricao').value.trim();
+  brandProfiles[key].tom=document.getElementById('nb-tom').value.trim();
+  brandProfiles[key].depoimentos=[];
+  customMarcas[key]={label,color};
+  await Promise.all([dbSet('custom_marcas',customMarcas),dbSet('brand_profiles',brandProfiles)]);
+  closeOv('ov-brand-new'); toast(`Marca "${label}" criada!`);
+  refreshMarcaSelect(); renderBrands();
+  if(window._currentProfId){const ptp=document.getElementById('ptp-visual');if(ptp?.classList.contains('active')){const pr=professors.find(x=>x.id===window._currentProfId);if(pr)ptp.innerHTML=renderProfVisual(pr);}}
+}
+
+// ═══════════════════════════════════════
+// PROFESSORS
+// ═══════════════════════════════════════
+function renderProfessors() {
+  if(!professors.length){document.getElementById('professors-grid').innerHTML=`<div class="empty"><div class="empty-icon">👤</div><h3>Nenhum professor</h3></div>`;return;}
+  document.getElementById('professors-grid').innerHTML=`<div class="grid-2">${professors.map(p=>{
+    const cov=p.fotos?.find(f=>f.isCover)||p.fotos?.[0];
+    return `<div class="card" style="cursor:pointer;display:flex;gap:16px;align-items:flex-start;transition:border-color 0.15s" onmouseenter="this.style.borderColor='var(--yellow)'" onmouseleave="this.style.borderColor='var(--gray3)'" onclick="openProfessorDetail('${p.id}')">
+      ${cov?`<img src="${cov.base64}" class="prof-avatar">`:`<div class="prof-avatar-placeholder">👤</div>`}
+      <div style="flex:1;min-width:0">
+        <div style="font-family:'Syne',sans-serif;font-size:16px;font-weight:800;margin-bottom:4px">${p.nome}</div>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:10px">${p.especialidade||'—'}</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <span style="font-size:11px;color:var(--muted)">📸 ${(p.fotos||[]).length} fotos</span>
+          <span style="font-size:11px;color:var(--muted)">🏷️ ${(p.credenciais||[]).length} credenciais</span>
+          <span style="font-size:11px;color:var(--muted)">💬 ${(p.frases||[]).length} frases</span>
+        </div>
+        ${(p.marcas||[]).length?`<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">${p.marcas.map(mk=>{const m=MARCAS[mk];return m?`<span class="badge ${m.cls}" style="font-size:10px">${m.label}</span>`:''}).join('')}</div>`:''}
+      </div>
+    </div>`;
+  }).join('')}</div>`;
+}
+function openProfessorDetail(id) {
+  window._currentProfId=id;
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+  document.getElementById('nav-professors')?.classList.add('active');
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.getElementById('page-professor-detail').classList.add('active');
+  renderProfessorDetail(id);
+}
+function renderProfessorDetail(id) {
+  const p=professors.find(x=>x.id===id); if(!p) return;
+  document.getElementById('topbar-title').textContent=p.nome;
+  const cov=p.fotos?.find(f=>f.isCover)||p.fotos?.[0];
+  document.getElementById('professor-detail-content').innerHTML=`
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:24px">
+      <div style="display:flex;align-items:center;gap:16px">
+        ${cov?`<img src="${cov.base64}" class="prof-avatar" style="width:56px;height:56px">`:`<div class="prof-avatar-placeholder" style="width:56px;height:56px;font-size:22px">👤</div>`}
+        <div><div style="font-family:'Syne',sans-serif;font-size:22px;font-weight:800">${p.nome}</div><div style="font-size:13px;color:var(--muted)">${p.especialidade||''}</div></div>
+      </div>
+      <div style="display:flex;gap:8px"><button class="btn btn-danger btn-sm" onclick="deleteProfessor('${id}')">🗑 Excluir</button><button class="btn btn-ghost btn-sm" onclick="goPage('professors')">← Voltar</button></div>
+    </div>
+    <div class="tabs">
+      <div class="tab active" onclick="switchProfTab('bio','${id}')"    id="ptab-bio">Bio & Credenciais</div>
+      <div class="tab"        onclick="switchProfTab('tom','${id}')"    id="ptab-tom">Tom & Frases</div>
+      <div class="tab"        onclick="switchProfTab('fotos','${id}')"  id="ptab-fotos">📸 Fotos (${(p.fotos||[]).length})</div>
+      <div class="tab"        onclick="switchProfTab('visual','${id}')" id="ptab-visual">Visual & Marcas</div>
+    </div>
+    <div class="tab-panel active" id="ptp-bio">${renderProfBio(p)}</div>
+    <div class="tab-panel"        id="ptp-tom">${renderProfTom(p)}</div>
+    <div class="tab-panel"        id="ptp-fotos">${renderProfFotos(p)}</div>
+    <div class="tab-panel"        id="ptp-visual">${renderProfVisual(p)}</div>`;
+}
+function switchProfTab(name,id) {
+  document.querySelectorAll('.tabs .tab').forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+  document.getElementById('ptab-'+name).classList.add('active');
+  document.getElementById('ptp-'+name).classList.add('active');
+  if(name==='visual'){const p=professors.find(x=>x.id===id);if(p)document.getElementById('ptp-visual').innerHTML=renderProfVisual(p);}
+}
+function renderProfBio(p) {
+  const creds=(p.credenciais||[]).map((c,i)=>`<div style="display:grid;grid-template-columns:1fr 1fr 32px;gap:8px;margin-bottom:8px;align-items:center">
+    <input type="text" value="${c.label||''}" placeholder="Rótulo" style="background:var(--black);border:1px solid var(--gray4);border-radius:6px;color:var(--white);padding:8px 10px;font-family:'DM Sans',sans-serif;font-size:13px;outline:none;width:100%" onchange="updateCred('${p.id}',${i},'label',this.value)">
+    <input type="text" value="${c.valor||''}" placeholder="Valor" style="background:var(--black);border:1px solid var(--gray4);border-radius:6px;color:var(--white);padding:8px 10px;font-family:'DM Sans',sans-serif;font-size:13px;outline:none;width:100%" onchange="updateCred('${p.id}',${i},'valor',this.value)">
+    <button class="frase-del" onclick="removeCred('${p.id}',${i})">✕</button>
+  </div>`).join('');
+  return `<div class="card" style="margin-bottom:14px">
+    <div class="fsec-title">Identificação</div>
+    <div class="fg" style="gap:14px;margin-bottom:16px">
+      <div class="field"><label>Nome</label><input type="text" value="${p.nome||''}" onchange="savePF('${p.id}','nome',this.value)"></div>
+      <div class="field"><label>Especialidade</label><input type="text" value="${p.especialidade||''}" onchange="savePF('${p.id}','especialidade',this.value)"></div>
+      <div class="field full"><label>Bio Curta</label><textarea rows="2" onchange="savePF('${p.id}','bio_curta',this.value)">${p.bio_curta||''}</textarea></div>
+      <div class="field full"><label>Bio Longa</label><textarea rows="4" onchange="savePF('${p.id}','bio_longa',this.value)">${p.bio_longa||''}</textarea></div>
+    </div>
+  </div>
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px"><div class="fsec-title" style="margin-bottom:0">Credenciais & Números</div><button class="btn btn-secondary btn-sm" onclick="addCred('${p.id}')">＋ Adicionar</button></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 32px;gap:8px;margin-bottom:6px"><span style="font-size:10px;text-transform:uppercase;letter-spacing:1.2px;color:var(--muted)">Rótulo</span><span style="font-size:10px;text-transform:uppercase;letter-spacing:1.2px;color:var(--muted)">Valor</span><span></span></div>
+    <div id="creds-${p.id}">${creds}</div>
+    ${!creds?`<div style="color:var(--muted);font-size:13px">Nenhuma credencial ainda.</div>`:''}
+  </div>`;
+}
+async function savePF(id,field,value){const p=professors.find(x=>x.id===id);if(p){p[field]=value;await dbSet('professors',professors);}}
+async function addCred(id){const p=professors.find(x=>x.id===id);if(!p.credenciais)p.credenciais=[];p.credenciais.push({label:'',valor:''});await dbSet('professors',professors);renderProfessorDetail(id);}
+async function updateCred(id,i,f,v){const p=professors.find(x=>x.id===id);if(p?.credenciais?.[i]){p.credenciais[i][f]=v;await dbSet('professors',professors);}}
+async function removeCred(id,i){const p=professors.find(x=>x.id===id);p.credenciais.splice(i,1);await dbSet('professors',professors);renderProfessorDetail(id);}
+function renderProfTom(p) {
+  const frases=(p.frases||[]).map((f,i)=>`<div class="frase-item"><input type="text" value="${f||''}" placeholder="Frase marcante..." style="background:var(--black);border:1px solid var(--gray4);border-radius:6px;color:var(--white);padding:8px 10px;font-family:'DM Sans',sans-serif;font-size:13px;outline:none;width:100%" onchange="updateFrase('${p.id}',${i},this.value)"><button class="frase-del" onclick="removeFrase('${p.id}',${i})">✕</button></div>`).join('');
+  return `<div class="card" style="margin-bottom:14px">
+    <div class="fsec-title">Tom de Voz</div>
+    <div class="field full"><textarea rows="3" placeholder="Descreva o tom do professor..." onchange="savePF('${p.id}','tom',this.value)">${p.tom||''}</textarea></div>
+    <div style="font-size:12px;color:var(--muted);background:var(--yellow-bg);border:1px solid #2a2200;border-radius:6px;padding:10px 14px;margin-top:12px">💡 Esta descrição vai para a IA toda vez que um material deste professor é gerado.</div>
+  </div>
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px"><div class="fsec-title" style="margin-bottom:0">Frases Marcantes</div><button class="btn btn-secondary btn-sm" onclick="addFrase('${p.id}')">＋ Adicionar</button></div>
+    <div>${frases||`<div style="color:var(--muted);font-size:13px">Adicione frases típicas do professor.</div>`}</div>
+  </div>`;
+}
+async function addFrase(id){const p=professors.find(x=>x.id===id);if(!p.frases)p.frases=[];p.frases.push('');await dbSet('professors',professors);renderProfessorDetail(id);switchProfTab('tom',id);}
+async function updateFrase(id,i,v){const p=professors.find(x=>x.id===id);if(p?.frases){p.frases[i]=v;await dbSet('professors',professors);}}
+async function removeFrase(id,i){const p=professors.find(x=>x.id===id);p.frases.splice(i,1);await dbSet('professors',professors);renderProfessorDetail(id);switchProfTab('tom',id);}
+function renderProfFotos(p) {
+  const thumbs=(p.fotos||[]).map((f,i)=>`<div class="photo-thumb ${f.isCover?'cover-photo':''}" onclick="setCover('${p.id}',${i})" title="Clique para foto de perfil"><img src="${f.base64}" alt="${f.label||''}"><button class="photo-thumb-del" onclick="event.stopPropagation();removePhoto('${p.id}',${i})">✕</button></div>`).join('');
+  return `<div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px"><div class="fsec-title" style="margin-bottom:0">Banco de Fotos</div></div>
+    <div class="photo-upload-zone" onclick="document.getElementById('photo-input-${p.id}').click()">
+      <div style="font-size:28px;margin-bottom:8px">📸</div><div style="font-size:13.5px;font-weight:600">Clique para fazer upload</div><div style="font-size:12px;color:var(--muted);margin-top:4px">JPG, PNG · Máx. 2MB</div>
+      <input type="file" id="photo-input-${p.id}" accept="image/*" multiple style="display:none" onchange="handlePhotos('${p.id}',this)">
+    </div>
+    ${thumbs?`<div class="photo-grid" style="margin-top:14px">${thumbs}</div><div style="font-size:11px;color:var(--muted);margin-top:10px">📌 Borda amarela = foto de perfil</div>`:''}
+  </div>`;
+}
+function handlePhotos(id,input) {
+  const files=Array.from(input.files); let done=0;
+  files.forEach(f=>{
+    if(f.size>2*1024*1024){toast(`"${f.name}" >2MB — ignorado`,'error');done++;return;}
+    const r=new FileReader(); r.onload=async e=>{
+      const p=professors.find(x=>x.id===id); if(!p.fotos)p.fotos=[];
+      p.fotos.push({id:Date.now()+'_'+Math.random().toString(36).slice(2,6),base64:e.target.result,label:f.name.replace(/\.[^.]+$/,''),isCover:p.fotos.length===0});
+      done++;
+      if(done===files.length){await dbSet('professors',professors);toast(`${files.length} foto(s) adicionada(s)!`);renderProfessorDetail(id);switchProfTab('fotos',id);}
+    }; r.readAsDataURL(f);
+  });
+}
+async function setCover(id,i){const p=professors.find(x=>x.id===id);p.fotos.forEach((f,fi)=>f.isCover=fi===i);await dbSet('professors',professors);renderProfessorDetail(id);switchProfTab('fotos',id);toast('Foto de perfil definida!');}
+async function removePhoto(id,i){if(!confirm('Remover?'))return;const p=professors.find(x=>x.id===id);const was=p.fotos[i].isCover;p.fotos.splice(i,1);if(was&&p.fotos.length)p.fotos[0].isCover=true;await dbSet('professors',professors);renderProfessorDetail(id);switchProfTab('fotos',id);}
+function renderProfVisual(p) {
+  const marcaOpts=Object.entries(MARCAS).map(([k,m])=>{
+    const checked=(p.marcas||[]).includes(k);
+    return `<label style="padding:8px 12px;background:var(--black);border:1px solid ${checked?m.color:'var(--gray3)'};border-radius:6px;display:flex;gap:8px;align-items:center;cursor:pointer;transition:all 0.12s"><input type="checkbox" ${checked?'checked':''} onchange="toggleProfMarca('${p.id}','${k}',this.checked)" style="accent-color:${m.color}"><span class="badge ${m.cls}" style="font-size:11px">${m.label}</span></label>`;
+  }).join('');
+  return `<div class="card" style="margin-bottom:14px">
+    <div class="fsec-title">Cores & Estilo Visual</div>
+    <div class="fg" style="gap:14px;margin-bottom:14px">
+      <div class="field"><label>Cor Primária</label><div style="display:flex;gap:8px;align-items:center"><input type="color" value="${p.cor_primaria||'#F5C800'}" style="width:40px;height:36px;border:none;border-radius:6px;cursor:pointer;padding:2px;background:var(--black)" onchange="savePF('${p.id}','cor_primaria',this.value)"><span style="font-size:12px;color:var(--muted)">Botões e destaques nas LPs</span></div></div>
+      <div class="field"><label>Cor Secundária</label><div style="display:flex;gap:8px;align-items:center"><input type="color" value="${p.cor_secundaria||'#0a0a0a'}" style="width:40px;height:36px;border:none;border-radius:6px;cursor:pointer;padding:2px;background:var(--black)" onchange="savePF('${p.id}','cor_secundaria',this.value)"><span style="font-size:12px;color:var(--muted)">Fundo e elementos secundários</span></div></div>
+      <div class="field full"><label>Estilo Visual (para o Nano Banana)</label><textarea rows="3" placeholder="Ex: Fundo escuro, tons amarelos, foto do professor em pose de autoridade..." onchange="savePF('${p.id}','estilo_visual',this.value)">${p.estilo_visual||''}</textarea></div>
+    </div>
+  </div>
+  <div class="card"><div class="fsec-title">Marcas Vinculadas</div><div style="font-size:12px;color:var(--muted);margin-bottom:14px">Selecione as marcas onde este professor aparece.</div><div style="display:flex;gap:10px;flex-wrap:wrap">${marcaOpts}</div></div>`;
+}
+async function toggleProfMarca(id,mk,checked){const p=professors.find(x=>x.id===id);if(!p.marcas)p.marcas=[];if(checked){if(!p.marcas.includes(mk))p.marcas.push(mk);}else{p.marcas=p.marcas.filter(m=>m!==mk);}await dbSet('professors',professors);}
+async function deleteProfessor(id){if(!confirm('Excluir?'))return;const idx=professors.findIndex(x=>x.id===id);if(idx>-1){professors.splice(idx,1);await dbSet('professors',professors);toast('Professor excluído');goPage('professors');}}
+
+// NEW PROFESSOR MODAL
+function buildNewProfModal() {
+  document.getElementById('modal-prof-content').innerHTML=`
+    <div class="modal-head"><div><div class="modal-title">Novo Professor</div></div><button class="modal-close" onclick="closeOv('ov-prof-new')">✕</button></div>
+    <div class="fsec"><div class="fsec-title">Identificação</div>
+      <div style="display:flex;flex-direction:column;gap:14px">
+        <div class="field"><label>Nome *</label><input type="text" id="pf-nome" placeholder="Ex: Prof. Sérgio"></div>
+        <div class="field"><label>Especialidade</label><input type="text" id="pf-esp" placeholder="Ex: Informática para Concursos"></div>
+      </div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-ghost" onclick="closeOv('ov-prof-new')">Cancelar</button><button class="btn btn-primary" onclick="createProfessor()">Criar e Completar Perfil →</button></div>`;
+}
+async function createProfessor(){
+  const nome=document.getElementById('pf-nome').value.trim(); if(!nome){toast('Informe o nome','error');return;}
+  const id=nome.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,'-').replace(/[^a-z0-9-]/g,'');
+  if(professors.find(p=>p.id===id)){toast('Já existe','error');return;}
+  const p={id,nome,especialidade:document.getElementById('pf-esp').value.trim(),bio_curta:'',bio_longa:'',credenciais:[],tom:'',frases:[],cor_primaria:'#F5C800',cor_secundaria:'#0a0a0a',estilo_visual:'',fotos:[],marcas:[]};
+  professors.push(p); await dbSet('professors',professors);
+  closeOv('ov-prof-new'); toast(`Professor "${nome}" criado!`); openProfessorDetail(id);
+}
+
+// DEFAULT PROFESSORS SEED
+function getDefaultProfessors() {
+  return [
+    {id:'sergio',nome:'Prof. Sérgio',especialidade:'Informática para Concursos Públicos',bio_curta:'Professor de Informática com mais de 20 anos de carreira e mais de 30 mil alunos aprovados em concursos públicos. Ex-servidor do TRT4.',bio_longa:'O Prof. Sérgio é uma das maiores autoridades em Informática para concursos públicos do Brasil. Com mais de 20 anos de experiência e mais de 30 mil aprovados, desenvolveu a metodologia Estudo por Metas. Ex-servidor do TRT4, conhece de dentro como as provas são elaboradas.',credenciais:[{label:'Aprovados',valor:'+30.000'},{label:'Anos de carreira',valor:'+20 anos'},{label:'Experiência pública',valor:'Ex-servidor TRT4'},{label:'Metodologia',valor:'Estudo por Metas'}],tom:'Didático, técnico e sério. Usa dados concretos e exemplos reais de provas. Evita promessas vagas. Não gosta de vídeos de marketing exagerados. Tom de professor que respeita a inteligência do aluno.',frases:['Você não passa porque estuda de forma errada — não porque é burro.','Informática não é difícil. É mal ensinada.','Cada questão tem um padrão. Quando você aprende o padrão, para de errar.','Estudo por Metas: você sabe exatamente o que estudar essa semana.'],cor_primaria:'#F5C800',cor_secundaria:'#0a0a0a',estilo_visual:'Fundo escuro (preto), destaques em amarelo. Foto em pose de autoridade, traje formal. Estética séria e profissional.',fotos:[],marcas:['prof-sergio','metodo-prepara']},
+    {id:'samuel',nome:'Prof. Samuel',especialidade:'Concursos Bancários e Certificações Financeiras',bio_curta:'Concursado do Banco do Brasil e especialista em concursos bancários. Professor ativo no Instagram, referência em aprovações para o setor financeiro.',bio_longa:'O Prof. Samuel é concursado do Banco do Brasil e professor dedicado a transformar candidatos em aprovados nos maiores concursos bancários. Muito presente no Instagram, usa stories e caixinha de perguntas diariamente. Atua também em certificações financeiras (CPA-10, CPA-20, CFP, CEA).',credenciais:[{label:'Cargo atual',valor:'Concursado Banco do Brasil'},{label:'Área',valor:'Concursos Bancários'},{label:'Certificações',valor:'CPA-10, CPA-20, CFP, CEA'},{label:'Presença digital',valor:'Alto engajamento Instagram'}],tom:'Próximo, real e acessível. Fala como quem já passou pelo processo. Tom aspiracional. Adora stories e interação. Mais informal, sem perder autoridade técnica.',frases:['Eu passei no BB e vou te ajudar a passar também.','A prova do banco não é difícil pra quem se prepara do jeito certo.','Me manda uma pergunta nos stories — vou responder hoje.','Certificação não é decoreba. É entender a lógica do mercado.'],cor_primaria:'#6fb3cf',cor_secundaria:'#030d1a',estilo_visual:'Tons de azul e branco, universo bancário/financeiro. Foto em ambiente profissional ou semi-casual. Estética moderna e confiante.',fotos:[],marcas:['prepara-banco','certificacoes']},
+    {id:'zambelli',nome:'Prof. Zambelli',especialidade:'Concursos Públicos — Método Prepara',bio_curta:'Professor do Método Prepara, especialista em preparação para concursos públicos com foco na metodologia Estudo por Metas.',bio_longa:'O Prof. Zambelli integra o time do Método Prepara. Atua com foco na metodologia Estudo por Metas — metas semanais claras e mensuráveis que eliminam o estudo aleatório.',credenciais:[{label:'Plataforma',valor:'Método Prepara'},{label:'Metodologia',valor:'Estudo por Metas'},{label:'Área',valor:'Concursos Públicos'}],tom:'Motivacional e gaúcho. Parte do time do Método Prepara. Incentivo e parceria com o aluno.',frases:['Com meta definida, o estudo deixa de ser sofrimento.','Você não precisa estudar mais horas — precisa estudar as horas certas.'],cor_primaria:'#F5C800',cor_secundaria:'#0a0a0a',estilo_visual:'Identidade Método Prepara — preto e amarelo, tom motivacional.',fotos:[],marcas:['metodo-prepara']},
+    {id:'diogo',nome:'Prof. Diogo',especialidade:'Concursos Públicos em Geral',bio_curta:'Professor do Método Prepara, especialista em preparação para concursos públicos com foco na metodologia Estudo por Metas.',bio_longa:'O Prof. Diogo integra o time do Método Prepara. Atua com foco na metodologia Estudo por Metas — organizando a rotina de estudos do candidato em metas semanais objetivas.',credenciais:[{label:'Plataforma',valor:'Método Prepara'},{label:'Área',valor:'Concursos Públicos'},{label:'Metodologia',valor:'Estudo por Metas'}],tom:'Motivacional e gaúcho, alinhado ao tom do Método Prepara. Parceiro do aluno na jornada de aprovação.',frases:['Concurso público se passa com método, não com sorte.','Meta clara, estudo eficiente. É assim que você passa.'],cor_primaria:'#F5C800',cor_secundaria:'#0a0a0a',estilo_visual:'Identidade Método Prepara — preto e amarelo, tom motivacional e profissional.',fotos:[],marcas:['metodo-prepara']},
+  ];
+}
+
+// ═══════════════════════════════════════
+// MISC HELPERS
+// ═══════════════════════════════════════
+function toggleNovoDropdown() { const d=document.getElementById('novo-dropdown'); d.style.display=d.style.display==='none'?'block':'none'; }
+
+// API KEY SETUP
+function checkApiKey() {
+  const key = localStorage.getItem('pp_api_key');
+  if (!key) {
+    const k = prompt('Cole sua API key da Anthropic (necessária para gerar materiais):\n\nObtinha em: console.anthropic.com → API Keys');
+    if (k?.startsWith('sk-ant')) { localStorage.setItem('pp_api_key', k); toast('API key salva!'); }
+  }
+}
+
+// ═══════════════════════════════════════
+// SUPABASE TABLE SETUP CHECK
+// ═══════════════════════════════════════
+async function ensureTable() {
+  // Try to read — if table doesn't exist, Supabase will error
+  const { error } = await sb.from('app_data').select('key').limit(1);
+  if (error?.code === '42P01') {
+    // Table doesn't exist — show instructions
+    document.getElementById('loading-screen').innerHTML = `
+      <div style="max-width:520px;text-align:center;padding:32px">
+        <div style="font-family:'Syne',sans-serif;font-size:28px;font-weight:800;color:var(--yellow);margin-bottom:16px">Prepara · Setup</div>
+        <div style="color:var(--white);font-size:15px;margin-bottom:24px">Precisa criar a tabela no Supabase antes de continuar.</div>
+        <div style="background:var(--gray2);border:1px solid var(--gray3);border-radius:10px;padding:20px;text-align:left;margin-bottom:24px">
+          <div style="font-size:12px;color:var(--yellow);font-weight:700;margin-bottom:10px;text-transform:uppercase;letter-spacing:1.5px">SQL para rodar no Supabase</div>
+          <div style="font-family:monospace;font-size:12px;color:#aaa;line-height:1.8;white-space:pre-wrap">CREATE TABLE app_data (
+  key TEXT PRIMARY KEY,
+  value JSONB,
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+ALTER TABLE app_data ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "allow_all" ON app_data
+  FOR ALL USING (true) WITH CHECK (true);</div>
+        </div>
+        <div style="font-size:13px;color:var(--muted);margin-bottom:20px">1. Acesse <strong style="color:var(--white)">supabase.com</strong> → seu projeto<br>2. Vá em <strong style="color:var(--white)">SQL Editor</strong><br>3. Cole e execute o SQL acima<br>4. Volte aqui e recarregue a página</div>
+        <button onclick="location.reload()" style="background:var(--yellow);color:#000;border:none;border-radius:8px;padding:12px 24px;font-weight:700;cursor:pointer;font-size:14px">↺ Já fiz — recarregar</button>
+      </div>`;
+    return false;
+  }
+  return true;
+}
+
+// ═══════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════
+(async function init() {
+  const ok = await ensureTable();
+  if (!ok) return;
+  await loadAllData();
+  subscribeRealtime();
+  document.getElementById('loading-screen').style.display = 'none';
+  refreshMarcaSelect();
+  renderDashboard();
+  checkApiKey();
+})();
+</script>
+</body>
+</html>
